@@ -2232,7 +2232,7 @@ static void checkDependsSupport(MockVulkanAPI& mock, VkBool32 expected_supported
     const VpProfileProperties profile{VP_LUNARG_TEST_DEPENDS_NAME, VP_LUNARG_TEST_DEPENDS_SPEC_VERSION};
 
     VkBool32 supported = expected_supported == VK_TRUE ? VK_FALSE : VK_TRUE;
-    VkResult result = vpGetPhysicalDeviceProfileSupport(mock.functions, mock.vkInstance, mock.vkPhysicalDevice, &profile, &supported);
+    VkResult result = vpGetPhysicalDeviceProfileSupport(mock.functions, mock.vkPhysicalDevice, &profile, &supported);
     EXPECT_EQ(result, VK_SUCCESS);
     EXPECT_EQ(supported, expected_supported);
 
@@ -2240,7 +2240,7 @@ static void checkDependsSupport(MockVulkanAPI& mock, VkBool32 expected_supported
     uint32_t block_property_count = static_cast<uint32_t>(block_properties.size());
 
     supported = expected_supported == VK_TRUE ? VK_FALSE : VK_TRUE;
-    result = vpGetPhysicalDeviceProfileVariantsSupport(mock.functions, mock.vkInstance, mock.vkPhysicalDevice, &profile, &supported,
+    result = vpGetPhysicalDeviceProfileVariantsSupport(mock.functions, mock.vkPhysicalDevice, &profile, &supported,
                                                        &block_property_count, &block_properties[0]);
     EXPECT_EQ(result, VK_SUCCESS);
     EXPECT_EQ(supported, expected_supported);
