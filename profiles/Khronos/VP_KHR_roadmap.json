@@ -320,12 +320,6 @@
                         "maxDescriptorSetUniformBuffers": 1800,
                         "maxDescriptorSetInputAttachments": 8,
                         "maxVertexOutputComponents": 124,
-                        "maxTessellationControlPerVertexInputComponents": 128,
-                        "maxTessellationControlPerVertexOutputComponents": 128,
-                        "maxTessellationControlTotalOutputComponents": 4096,
-                        "maxTessellationEvaluationInputComponents": 128,
-                        "maxTessellationEvaluationOutputComponents": 128,
-                        "maxGeometryOutputComponents": 128,
                         "maxFragmentInputComponents": 112,
                         "maxFragmentOutputAttachments": 8,
                         "maxComputeSharedMemorySize": 32768,
@@ -333,6 +327,30 @@
                         "maxViewportDimensions": [8192, 8192], 
                         "maxFramebufferWidth": 8192,
                         "maxFramebufferHeight": 8192
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_roadmap2026_tessellation": {
+            "depends": "VkPhysicalDeviceFeatures::tessellationShader",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxTessellationControlPerVertexInputComponents": 128,
+                        "maxTessellationControlPerVertexOutputComponents": 128,
+                        "maxTessellationControlTotalOutputComponents": 4096,
+                        "maxTessellationEvaluationInputComponents": 128,
+                        "maxTessellationEvaluationOutputComponents": 128
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_roadmap2026_geometry": {
+            "depends": "VkPhysicalDeviceFeatures::geometryShader",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxGeometryOutputComponents": 128
                     }
                 }
             }
@@ -534,7 +552,9 @@
                     "vulkan14requirements_roadmap2026_line5"
                 ],
                 "vulkanextensionrequirements_roadmap2026",
-                "vulkan14dependent"
+                "vulkan14dependent",
+                "vulkan10dependent_roadmap2026_tessellation",
+                "vulkan10dependent_roadmap2026_geometry"
             ]
         },
         "VP_KHR_roadmap_2024": {
@@ -591,9 +611,9 @@
     "history": [
         {
             "revision": 14,
-            "date": "2026-11-23",
+            "date": "2026-11-30",
             "author": "Christophe Riccio",
-            "comment": "Replace the deprecated 'optionals' with capability block 'depends' conditions: require Roadmap 2022 pointSizeGranularity when largePoints is supported and lineWidthGranularity when wideLines is supported, and Roadmap 2026 pipelineProtectedAccess when protectedMemory is supported"
+            "comment": "Replace 'optionals' with 'depends' conditions and make the Roadmap 2026 tessellation and geometry limits depend on their features"
         },
         {
             "revision": 13,
