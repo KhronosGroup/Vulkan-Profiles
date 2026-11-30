@@ -311,6 +311,36 @@
             }
         },
         {
+            "id": "library_spec_release",
+            "description": "Generate Roadmap and Minimum Requirements Vulkan Profiles header (Release)",
+            "depends_on": [ "validate_profiles" ],
+            "command": "library",
+            "args": {
+                "input": "profiles/build",
+                "input-profiles": "VP_KHR_roadmap_2022,VP_KHR_roadmap_2024,VP_KHR_roadmap_2026,VP_LUNARG_minimum_requirements_1_0,VP_LUNARG_minimum_requirements_1_1,VP_LUNARG_minimum_requirements_1_2,VP_LUNARG_minimum_requirements_1_3,VP_LUNARG_minimum_requirements_1_4",
+                "output": "library/include/vulkan",
+                "output-filename": "spec_vulkan_profiles",
+                "mode": [ "header-only" ],
+                "strip": true,
+                "config": "release"
+            }
+        },
+        {
+            "id": "library_spec_debug",
+            "description": "Generate Roadmap and Minimum Requirements Vulkan Profiles header (Debug)",
+            "depends_on": [ "validate_profiles" ],
+            "command": "library",
+            "args": {
+                "input": "profiles/build",
+                "input-profiles": "VP_KHR_roadmap_2022,VP_KHR_roadmap_2024,VP_KHR_roadmap_2026,VP_LUNARG_minimum_requirements_1_0,VP_LUNARG_minimum_requirements_1_1,VP_LUNARG_minimum_requirements_1_2,VP_LUNARG_minimum_requirements_1_3,VP_LUNARG_minimum_requirements_1_4",
+                "output": "library/include/vulkan",
+                "output-filename": "spec_vulkan_profiles_debug",
+                "mode": [ "header-only" ],
+                "strip": true,
+                "config": "debug"
+            }
+        },
+        {
             "id": "doc_summary",
             "description": "Generate PROFILES.md documentation",
             "depends_on": [ "validate_profiles" ],
