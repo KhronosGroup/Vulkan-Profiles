@@ -190,7 +190,9 @@ def pull_inherited_aliases_profile(
     required profiles capabilities which only exist with the profile Vulkan version, e.g. the
     VkPhysicalDeviceVulkan11Features::multiview alias of a Vulkan 1.1 required profile
     VkPhysicalDeviceMultiviewFeatures::multiview, for a Vulkan 1.2 profile. The aliases are added to the
-    '<required profile>_to_vulkan<version>' transition block of the profile.
+    '<required profile>_to_vulkan<version>' transition block of the profile, even when the profile defines
+    the same members: the transition block expresses all the required profiles requirements with the profile
+    Vulkan version, and the requirements of the profile are combined with them.
     """
     ignore_unratified = PullBits.IGNORE_UNRATIFIED in pull_bits
     version = VK_VERSION.from_string(profile_obj["api-version"])
@@ -228,8 +230,6 @@ def pull_inherited_aliases_profile(
                             def_exts = getStructDefiningExtensions(vk, alias.struct)
                             if def_exts and any(ext in vk.extensions and not vk.extensions[ext].ratified for ext in def_exts):
                                 continue
-                        if alias.member in profile_caps.get(category, {}).get(alias.struct, {}):
-                            continue
                         # The transition block only expresses supported capabilities: unsupported default values
                         # (e.g. false for a feature) are not requirements of the profile Vulkan version.
                         if is_member_unsupported_default(vk, alias.struct, alias.member, val):

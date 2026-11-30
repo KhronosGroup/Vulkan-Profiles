@@ -120,6 +120,11 @@ def get_flag_sort_key(flag_str: str) -> tuple:
     return (1, 0, flag_str)
 
 
+def is_flags_value(val: Any) -> bool:
+    """Returns True if val is a list of flag bits (e.g. ["VK_SHADER_STAGE_COMPUTE_BIT"]): flags requirements are combined, not overridden."""
+    return isinstance(val, list) and len(val) > 0 and all(isinstance(item, str) for item in val)
+
+
 def merge_capability_value(prop_name: str, val1: Any, val2: Any) -> Any:
     """Merges two capability values (e.g. profile requirement and core requirement), keeping the stricter requirement."""
     import copy
