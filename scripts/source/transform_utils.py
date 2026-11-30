@@ -32,7 +32,8 @@ from source.vulkan_object_version import (
 )
 from source.vulkan_object_utils import (
     VulkanObject, 
-    VK_VERSION, 
+    VK_VERSION,
+    INCONSISTENTLY_REPORTED_CORE_FLAGS,
     gatherCapabilityAliases,
     getStructByName,
     getStructCoreVersion,
@@ -408,12 +409,20 @@ def filter_properties_against_context(
     Filters candidate property requirements against accumulated context properties.
     A flags requirement is combined with the context value rather than overridden by it: it is kept
     unless the context value already includes all its flags, e.g. a pulled VK_SHADER_STAGE_COMPUTE_BIT
-    requirement is kept when the context only requires VK_SHADER_STAGE_FRAGMENT_BIT.
+    requirement is kept when the context only requires VK_SHADER_STAGE_FRAGMENT_BIT. The flags drivers
+    report inconsistently (INCONSISTENTLY_REPORTED_CORE_FLAGS) are not combined, unless ignore_subcore is set.
     """
-    def is_kept(ctx_val: Any, prop_val: Any, prop_name: str) -> bool:
-        if not ignore_subcore and not is_flags_value(prop_val):
-            return False
-        return not is_property_satisfied(ctx_val, prop_val, prop_name)
+    def get_kept_value(s_name: str, prop_name: str, ctx_val: Any, prop_val: Any) -> Any:
+        """Returns the requirement kept against the context value, or None when it is not kept."""
+        if ignore_subcore:
+            return None if is_property_satisfied(ctx_val, prop_val, prop_name) else prop_val
+        if not is_flags_value(prop_val):
+            return None
+        inconsistent_flags, _ = INCONSISTENTLY_REPORTED_CORE_FLAGS.get((s_name, prop_name), (frozenset(), None))
+        combined_val = [flag for flag in prop_val if flag not in inconsistent_flags]
+        if not combined_val or is_property_satisfied(ctx_val, combined_val, prop_name):
+            return None
+        return combined_val
 
     filtered_properties = {}
     for s_name, p_data in properties_dict.items():
@@ -430,8 +439,12 @@ def filter_properties_against_context(
                     found_in_ctx, ctx_val = get_parent_property_value(
                         context_properties, s_name, prop_name, vk
                     )
-                    if not found_in_ctx or is_kept(ctx_val, prop_val, prop_name):
+                    if not found_in_ctx:
                         new_sub_dict[prop_name] = prop_val
+                    else:
+                        kept_val = get_kept_value(s_name, prop_name, ctx_val, prop_val)
+                        if kept_val is not None:
+                            new_sub_dict[prop_name] = kept_val
                 if new_sub_dict:
                     new_s_data[sub_group_name] = new_sub_dict
             if new_s_data:
@@ -442,8 +455,12 @@ def filter_properties_against_context(
                 found_in_ctx, ctx_val = get_parent_property_value(
                     context_properties, s_name, prop_name, vk
                 )
-                if not found_in_ctx or is_kept(ctx_val, prop_val, prop_name):
+                if not found_in_ctx:
                     new_p_data[prop_name] = prop_val
+                else:
+                    kept_val = get_kept_value(s_name, prop_name, ctx_val, prop_val)
+                    if kept_val is not None:
+                        new_p_data[prop_name] = kept_val
             if new_p_data:
                 filtered_properties[s_name] = new_p_data
     return filtered_properties

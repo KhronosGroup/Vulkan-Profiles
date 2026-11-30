@@ -32,6 +32,7 @@ from source.vulkan_object_utils import (
     gatherCapabilityAliases,
     gatherSatisfiedCoreRequiredFeaturesForVersion,
     gatherSatisfiedCoreRequiredPropertiesForVersion,
+    INCONSISTENTLY_REPORTED_CORE_FLAGS,
     StructCapabilityAlias,
 )
 from source.profiles_json_utils import (
@@ -344,14 +345,35 @@ class VulkanProfilesDataValidation:
                     found_in_ctx, prof_val = get_parent_property_value(
                         profile_properties, struct_name, prop_name, self.vk
                     )
-                    if found_in_ctx and not is_property_satisfied(prof_val, req_val, prop_name):
-                        issues.append(
-                            ValidationIssue(
-                                f"Property '{prop_name}' in structure '{struct_name}' (value: {prof_val}) in profile '{profile_name}' "
-                                f"is below Vulkan core requirement (required: {req_val}) for API version {api_version}",
-                                level=logging.INFO
+                    if not found_in_ctx or is_property_satisfied(prof_val, req_val, prop_name):
+                        continue
+
+                    # The flags drivers report inconsistently are reported separately with the reason
+                    inconsistent_flags, reason = INCONSISTENTLY_REPORTED_CORE_FLAGS.get(
+                        (struct_name, prop_name), (frozenset(), None)
+                    )
+                    if inconsistent_flags and isinstance(req_val, list) and isinstance(prof_val, list):
+                        missing_inconsistent = [flag for flag in req_val if flag in inconsistent_flags and flag not in prof_val]
+                        if missing_inconsistent:
+                            issues.append(
+                                ValidationIssue(
+                                    f"Property '{prop_name}' in structure '{struct_name}' in profile '{profile_name}' "
+                                    f"doesn't include {missing_inconsistent} required by Vulkan core for API version "
+                                    f"{api_version}: {reason}",
+                                    level=logging.INFO
+                                )
                             )
+                        req_val = [flag for flag in req_val if flag not in inconsistent_flags]
+                        if is_property_satisfied(prof_val, req_val, prop_name):
+                            continue
+
+                    issues.append(
+                        ValidationIssue(
+                            f"Property '{prop_name}' in structure '{struct_name}' (value: {prof_val}) in profile '{profile_name}' "
+                            f"is below Vulkan core requirement (required: {req_val}) for API version {api_version}",
+                            level=logging.INFO
                         )
+                    )
 
         return issues
 

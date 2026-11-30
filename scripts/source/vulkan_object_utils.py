@@ -41,15 +41,17 @@ from source.vulkan_object_version import VK_VERSION, get_bundle_structure_core_v
 from source.vulkan_object_expression_parsing import collectExtensions, evalExpression
 try:
     from source.vulkan_object_data import (
-        DEFAULT_CORE_PROPERTY_REQUIREMENTS, 
+        DEFAULT_CORE_PROPERTY_REQUIREMENTS,
         DEFAULT_EXTENSION_PROPERTY_REQUIREMENTS,
+        INCONSISTENTLY_REPORTED_CORE_FLAGS,
         PropertyRequirement,
         VK_XML_PROPERTY_LIMIT_TYPE_WORKAROUNDS
     )
 except ImportError:
     from vulkan_object_data import (
-        DEFAULT_CORE_PROPERTY_REQUIREMENTS, 
+        DEFAULT_CORE_PROPERTY_REQUIREMENTS,
         DEFAULT_EXTENSION_PROPERTY_REQUIREMENTS,
+        INCONSISTENTLY_REPORTED_CORE_FLAGS,
         PropertyRequirement,
         VK_XML_PROPERTY_LIMIT_TYPE_WORKAROUNDS
     )
