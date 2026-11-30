@@ -76,6 +76,8 @@ library/include/vulkan/vulkan_profiles.h
 library/include/vulkan/vulkan_profiles.hpp
 library/include/vulkan/android_vulkan_profiles.hpp
 library/include/vulkan/android_vulkan_profiles_debug.hpp
+library/include/vulkan/spec_vulkan_profiles.hpp
+library/include/vulkan/spec_vulkan_profiles_debug.hpp
 library/include/vulkan/debug/vulkan_profiles.h
 library/include/vulkan/debug/vulkan_profiles.hpp
 library/source/vulkan_profiles.cpp
