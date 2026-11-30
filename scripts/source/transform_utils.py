@@ -44,6 +44,7 @@ from source.vulkan_object_utils import (
 from source.profiles_json_utils import (
     deep_merge_dict,
     get_block_depends,
+    is_flags_value,
     is_property_satisfied,
     merge_capability_value
 )
@@ -403,7 +404,17 @@ def filter_properties_against_context(
     context_properties: dict[str, Any],
     ignore_subcore: bool = False
 ) -> dict[str, Any]:
-    """Filters candidate property requirements against accumulated context properties."""
+    """
+    Filters candidate property requirements against accumulated context properties.
+    A flags requirement is combined with the context value rather than overridden by it: it is kept
+    unless the context value already includes all its flags, e.g. a pulled VK_SHADER_STAGE_COMPUTE_BIT
+    requirement is kept when the context only requires VK_SHADER_STAGE_FRAGMENT_BIT.
+    """
+    def is_kept(ctx_val: Any, prop_val: Any, prop_name: str) -> bool:
+        if not ignore_subcore and not is_flags_value(prop_val):
+            return False
+        return not is_property_satisfied(ctx_val, prop_val, prop_name)
+
     filtered_properties = {}
     for s_name, p_data in properties_dict.items():
         if not isinstance(p_data, dict):
@@ -419,9 +430,7 @@ def filter_properties_against_context(
                     found_in_ctx, ctx_val = get_parent_property_value(
                         context_properties, s_name, prop_name, vk
                     )
-                    if not found_in_ctx:
-                        new_sub_dict[prop_name] = prop_val
-                    elif ignore_subcore and not is_property_satisfied(ctx_val, prop_val, prop_name):
+                    if not found_in_ctx or is_kept(ctx_val, prop_val, prop_name):
                         new_sub_dict[prop_name] = prop_val
                 if new_sub_dict:
                     new_s_data[sub_group_name] = new_sub_dict
@@ -433,9 +442,7 @@ def filter_properties_against_context(
                 found_in_ctx, ctx_val = get_parent_property_value(
                     context_properties, s_name, prop_name, vk
                 )
-                if not found_in_ctx:
-                    new_p_data[prop_name] = prop_val
-                elif ignore_subcore and not is_property_satisfied(ctx_val, prop_val, prop_name):
+                if not found_in_ctx or is_kept(ctx_val, prop_val, prop_name):
                     new_p_data[prop_name] = prop_val
             if new_p_data:
                 filtered_properties[s_name] = new_p_data

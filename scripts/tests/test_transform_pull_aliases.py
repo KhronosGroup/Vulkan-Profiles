@@ -680,12 +680,14 @@ class TestConvertPullAliases(unittest.TestCase):
         self.assertEqual(json_files_dict["test_profile.json"], json.loads(expected_json_text))
 
 
-    def test_pull_inherited_aliases_skips_profile_defined_aliases(self):
+    def test_pull_inherited_aliases_with_profile_defined_aliases(self):
         """
         Verifies that pulling the aliases of the capabilities inherited from a lower Vulkan version
-        required profile doesn't duplicate the aliases already defined by the profile, doesn't pull
-        unsupported default values (e.g. multiviewGeometryShader = false), and doesn't add a transition
-        block when every supported inherited alias is already defined.
+        required profile pulls all the supported inherited aliases into the transition block, including
+        the aliases also defined by the profile which are combined with them (e.g. the inherited
+        VkPhysicalDeviceSubgroupProperties::supportedStages COMPUTE and the profile
+        VkPhysicalDeviceVulkan11Properties::subgroupSupportedStages FRAGMENT), and doesn't pull
+        unsupported default values (e.g. multiviewGeometryShader = false).
         """
         original_json_text = """{
             "$schema": "https://schema.khronos.org/vulkan/profiles-0.8.0-131.json#",
@@ -718,12 +720,22 @@ class TestConvertPullAliases(unittest.TestCase):
                         "VkPhysicalDevice16BitStorageFeatures": {
                             "storageBuffer16BitAccess": true
                         }
+                    },
+                    "properties": {
+                        "VkPhysicalDeviceSubgroupProperties": {
+                            "supportedStages": [ "VK_SHADER_STAGE_COMPUTE_BIT" ]
+                        }
                     }
                 },
                 "block_b": {
                     "features": {
                         "VkPhysicalDeviceVulkan11Features": {
                             "multiview": true
+                        }
+                    },
+                    "properties": {
+                        "VkPhysicalDeviceVulkan11Properties": {
+                            "subgroupSupportedStages": [ "VK_SHADER_STAGE_FRAGMENT_BIT" ]
                         }
                     }
                 },
@@ -744,15 +756,23 @@ class TestConvertPullAliases(unittest.TestCase):
         data = json_files_dict["test_profile.json"]
         capabilities = data["capabilities"]
 
-        # 1. Only the supported inherited aliases not defined by the profile MUST be pulled into the transition block
+        # 1. All the supported inherited aliases MUST be pulled into the transition block, including the ones
+        # also defined by the profile, while the unsupported default values MUST NOT be pulled
+        expected_transition_block = {
+            "features": {"VkPhysicalDeviceVulkan11Features": {"multiview": True, "storageBuffer16BitAccess": True}},
+            "properties": {"VkPhysicalDeviceVulkan11Properties": {"subgroupSupportedStages": ["VK_SHADER_STAGE_COMPUTE_BIT"]}}
+        }
         self.assertEqual(data["profiles"]["VP_TEST_profile_b"]["capabilities"], ["VP_TEST_profile_a_to_vulkan12", "block_b"])
+        self.assertEqual(capabilities["VP_TEST_profile_a_to_vulkan12"], expected_transition_block)
+
+        # 2. The profile values MUST be kept in the profile capability block, to be combined with the transition block
         self.assertEqual(
-            capabilities["VP_TEST_profile_a_to_vulkan12"],
-            {"features": {"VkPhysicalDeviceVulkan11Features": {"storageBuffer16BitAccess": True}}}
+            capabilities["block_b"]["properties"]["VkPhysicalDeviceVulkan11Properties"]["subgroupSupportedStages"],
+            ["VK_SHADER_STAGE_FRAGMENT_BIT"]
         )
 
-        # 2. No transition block MUST be added when every supported inherited alias is defined by the profile
-        self.assertEqual(data["profiles"]["VP_TEST_profile_c"]["capabilities"], ["block_c"])
+        # 3. The transition block MUST be added even when every supported inherited alias is defined by the profile
+        self.assertEqual(data["profiles"]["VP_TEST_profile_c"]["capabilities"], ["VP_TEST_profile_a_to_vulkan12", "block_c"])
 
     def test_pull_aliases_format_properties2_pnext_chain(self):
         """
