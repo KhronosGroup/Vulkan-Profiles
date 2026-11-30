@@ -36,6 +36,27 @@ except ImportError:
     vulkan_object.PropertyRequirement = PropertyRequirement
 
 
+# Flags of core property requirements that drivers report inconsistently, because they were added to the
+# specification after the initial release of the functionality:
+# Maps (struct_name, member_name) -> (flags, reason)
+# When combined with the flags defined by a profile (e.g. from device reports), these flags are not added
+# and 'validate --analyse subcore' reports their absence as informational with the reason.
+_SUBGROUP_ROTATE_FLAGS_REASON = (
+    "VK_SUBGROUP_FEATURE_ROTATE_BIT and VK_SUBGROUP_FEATURE_ROTATE_CLUSTERED_BIT were added in version 2 of "
+    "VK_KHR_shader_subgroup_rotate after its initial release, so drivers may not report them"
+)
+INCONSISTENTLY_REPORTED_CORE_FLAGS: dict[tuple[str, str], tuple[frozenset[str], str]] = {
+    ('VkPhysicalDeviceSubgroupProperties', 'supportedOperations'): (
+        frozenset({'VK_SUBGROUP_FEATURE_ROTATE_BIT', 'VK_SUBGROUP_FEATURE_ROTATE_CLUSTERED_BIT'}),
+        _SUBGROUP_ROTATE_FLAGS_REASON
+    ),
+    ('VkPhysicalDeviceVulkan11Properties', 'subgroupSupportedOperations'): (
+        frozenset({'VK_SUBGROUP_FEATURE_ROTATE_BIT', 'VK_SUBGROUP_FEATURE_ROTATE_CLUSTERED_BIT'}),
+        _SUBGROUP_ROTATE_FLAGS_REASON
+    ),
+}
+
+
 # Workarounds for incorrect limittypes in vk.xml:
 # Maps struct_name -> { member_name: intended_limittype }
 # TODO: Report each of these vk.xml limittype errors to Khronos and remove the entry once vk.xml is fixed.
