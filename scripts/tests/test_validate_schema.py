@@ -45,7 +45,8 @@ class TestValidateSchema(unittest.TestCase):
         cls.temp_path = Path(cls.temp_dir.name)
 
         cls.schema_file = cls.temp_path / "profiles-0.8-latest.json"
-        schema = VulkanProfilesSchemaGenerator2(initVulkanObject('vulkan', cls.registry_path)).schema
+        # With video.xml, like the published profiles schemas
+        schema = VulkanProfilesSchemaGenerator2(initVulkanObject('vulkan', cls.registry_path, video=True)).schema
         with open(cls.schema_file, "w", encoding="utf-8") as f:
             json.dump(schema, f, indent=4)
 
@@ -60,6 +61,28 @@ class TestValidateSchema(unittest.TestCase):
         # A JSON file which isn't a profiles file is skipped
         with open(cls.valid_dir / "not_a_profiles_file.json", "w", encoding="utf-8") as f:
             json.dump({"nodes": []}, f)
+
+        # A video profile with video Std enum values, written by name as 'vulkaninfo --json' does
+        video_data = copy.deepcopy(valid_data)
+        video_data["capabilities"]["video_block"] = {
+            "videoProfiles": [{
+                "profile": {
+                    "VkVideoProfileInfoKHR": {
+                        "videoCodecOperation": "VK_VIDEO_CODEC_OPERATION_DECODE_H264_BIT_KHR",
+                        "chromaSubsampling": ["VK_VIDEO_CHROMA_SUBSAMPLING_420_BIT_KHR"],
+                        "lumaBitDepth": ["VK_VIDEO_COMPONENT_BIT_DEPTH_8_BIT_KHR"],
+                        "chromaBitDepth": ["VK_VIDEO_COMPONENT_BIT_DEPTH_8_BIT_KHR"]
+                    },
+                    "VkVideoDecodeH264ProfileInfoKHR": {
+                        "stdProfileIdc": "STD_VIDEO_H264_PROFILE_IDC_BASELINE",
+                        "pictureLayout": "VK_VIDEO_DECODE_H264_PICTURE_LAYOUT_PROGRESSIVE_KHR"
+                    }
+                }
+            }]
+        }
+        cls.video_file = cls.temp_path / "VP_LUNARG_test_video.json"
+        with open(cls.video_file, "w", encoding="utf-8") as f:
+            json.dump(video_data, f, indent=4)
 
         # A feature value must be a boolean
         invalid_data = copy.deepcopy(valid_data)
@@ -99,6 +122,12 @@ class TestValidateSchema(unittest.TestCase):
         for schema in (False, True):
             with self.subTest(schema=schema):
                 self.run_validate(self.valid_dir, schema)
+
+    def test_valid_video_std_enums(self):
+        """The video Std enum values written by name pass the generated schema, which includes the video Std types of video.xml."""
+        for schema in (False, True):
+            with self.subTest(schema=schema):
+                self.run_validate(self.video_file, schema)
 
     def test_invalid_file(self):
         for schema in (False, True):
