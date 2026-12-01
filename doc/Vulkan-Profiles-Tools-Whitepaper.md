@@ -2,7 +2,7 @@
 
 ![Vulkan Profiles](images/cover.png)
 
-**Better Vulkan Application Portability thanks to Vulkan Profiles**
+**Improving Vulkan Application Portability with Profiles**
 
 Christophe Riccio, LunarG — November 2026
 
@@ -59,11 +59,11 @@ This whitepaper presents the Vulkan Profiles Tools and how they fit together. Ea
 
 ## Why do Vulkan Profiles matter?
 
-The discussion regarding shipping a cross-platform application is typically framed around a perfectly homogenous ecosystem against an overly heterogeneous ecosystem. The Vulkan ecosystem contains a huge diversity of hardware vendors, devices, and drivers that keep evolving, making it hard to be sure that any given Vulkan application will work on all targeted devices.
+Discussions about shipping cross-platform applications often assume one of two extremes: a perfectly homogeneous ecosystem, or one too diverse to target reliably. The Vulkan ecosystem contains a huge diversity of hardware vendors, devices, and drivers that keep evolving, making it hard to be sure that any given Vulkan application will work on all targeted devices.
 
-We believe at LunarG that expecting the ecosystem to be homogenous is unrealistic. This problem is not new and was also massive in the OpenGL/OpenGL ES ecosystem. Vulkan is a cross-platform and evolving industry standard enabling developers to target a wide range of devices with the same graphics API.
+We believe at LunarG that expecting the ecosystem to be homogenous is unrealistic. This problem is not new and was also massive in the OpenGL/OpenGL ES ecosystem.
 
-Instead, Vulkan Profiles look at the problem with a different paradigm: a Vulkan application is not designed to target the entire ecosystem, but has a domain of relevance. The different actors in the ecosystem should instead better communicate (including programmatically) about Vulkan support and Vulkan requirements. This is formalized by Vulkan Profiles.
+Vulkan Profiles take a different approach: an application doesn't target the entire ecosystem, but a defined set of devices, its *domain of relevance*. Hardware vendors, platform owners and application developers can then state, in machine-readable form, the Vulkan support they provide and the support they require.
 
 ### Explicit Vulkan capability requirements
 
@@ -79,7 +79,7 @@ We are interested in knowing how Vulkan developers are using Vulkan Profiles. Co
 
 #### Unreal Engine: A real-time 3D creation tool
 
-The Unreal Engine uses the Android and Desktop profiles to specify the feature requirements of some rendering code paths. Specifically, it's used to check the support of the required Ray Tracing capabilities in the user's system. The code base uses the Vulkan Profiles API library to exit gracefully if the requirements are not satisfied. During the engine development process, the required Vulkan capabilities are gathered when the execution hits an assert. The validation layer checks for capability requirements scattered across the code, and these are then consolidated into profiles. When the application user starts an execution, the capability requirements are fully checked with the profile, ensuring they will not hit those asserts of missing capabilities.
+The Unreal Engine uses the Android and Desktop profiles to specify the feature requirements of some rendering code paths. Specifically, it's used to check the support of the required Ray Tracing capabilities in the user's system. The code base uses the Vulkan Profiles API library to exit gracefully if the requirements are not satisfied. During development, asserts and the Validation layer check each capability requirement where the code uses it. These requirements are then gathered into profiles, so the engine checks them all at startup instead of failing an assert later.
 
 #### DXVK: A Vulkan-based translation layer for Direct3D 9/10/11
 
@@ -154,7 +154,7 @@ Vulkan Profiles can be applied for a multitude of use cases, including:
 
 LunarG provides the Vulkan Profiles Tools as part of the Vulkan SDK so that Vulkan application developers may leverage Vulkan Profiles during Vulkan application development and delivery. Developers can create portable Vulkan applications in terms of Vulkan capabilities, which include extensions, features, properties, formats, and queue properties.
 
-Of course, the Vulkan Profiles only handle portability in terms of Vulkan capabilities, but Vulkan profiles may be used to document known bugs in Vulkan drivers.
+Vulkan Profiles only address portability in terms of Vulkan capabilities. They don't cover driver bugs or performance, though a profile can document a known driver bug by excluding the affected capability.
 
 The Vulkan Profiles Tools include the following components:
 
@@ -171,7 +171,7 @@ The Vulkan Profiles Tools include the following components:
   - Documentation: [`scripts/README.md`](https://github.com/KhronosGroup/Vulkan-Profiles/blob/main/scripts/README.md).
 - **The Vulkan Profiles layer**
   - A layer used during application development to ensure adherence to the requirements of a chosen Vulkan Profile.
-  - It simulates but doesn't emulate Vulkan capabilities. It works together with the Validation layer which reports errors when using capabilities not exposed by the Vulkan developer system.
+  - It simulates but doesn't emulate Vulkan capabilities. It works with the Validation layer, which reports errors when the application uses capabilities the simulated profile doesn't expose.
   - The layer requires a Vulkan 1.1 driver.
   - Documentation: [`layer/TUTORIAL.md`](https://github.com/KhronosGroup/Vulkan-Profiles/blob/main/layer/TUTORIAL.md).
 - **The Vulkan Profiles library**
@@ -393,7 +393,7 @@ The `profiles/vkprofiles_graph.json` graph of the Vulkan Profiles repository app
 
 #### Combining the device reports
 
-`vkprofiles combine` replaces the deprecated `gen_profiles_file.py` Python script. On top of the intersection mode, it supports the `union` mode, which lists the capabilities available in any of the source profiles, and the `difference` mode, which outputs the differences across a set of Vulkan profiles (see [Comparing engine profiles with platform profiles](#comparing-engine-profiles-with-platform-profiles)). The mode is selected with `--mode`. The capability blocks with a `depends` condition are combined by condition, into a capability block with the same condition: for the devices satisfying a condition, the requirements of each profile, its unconditional blocks and its blocks with that condition, are combined like the unconditional blocks. The `intersection` mode also combines the requirements for the devices satisfying several conditions, with the conjunction of the conditions, while the `union` mode keeps a block per condition.
+`vkprofiles combine` replaces the deprecated `gen_profiles_file.py` Python script. On top of the intersection mode, it supports the `union` mode, which lists the capabilities available in any of the source profiles, and the `difference` mode, which outputs the differences across a set of Vulkan profiles (see [Comparing engine profiles with platform profiles](#comparing-engine-profiles-with-platform-profiles)). The mode is selected with `--mode`. Capability blocks with a `depends` condition are combined per condition. For each condition, `vkprofiles combine` combines what each input profile requires of the devices that satisfy it: the profile's unconditional blocks plus its blocks with that condition. The result is a block with the same condition. The `intersection` mode also produces blocks for devices that satisfy several conditions at once, with a condition requiring all of them, while the `union` mode keeps one block per condition.
 
 > As an example, the `VP_LUNARG_desktop_baseline_2027` is a Vulkan Platform Profile generated from multiple Vulkan Device Profiles downloaded from GPUInfo.org, stored in the `profiles/LunarG/VP_LUNARG_desktop_baseline_2027` directory of the Vulkan Profiles repository.
 
@@ -683,7 +683,7 @@ The profiles schema 0.8.3 expresses these dependencies with the `depends` condit
 }
 ```
 
-`vkprofiles transform --pull requirements depends` creates these capability blocks from the unconditional capability blocks of a profile. A property of an unconditional capability block which contradicts the value of the devices not supporting a capability the profile doesn't require, such as a `maxGeometryShaderInvocations` of 32 in a profile not requiring `geometryShader`, is moved into a capability block with a `depends` condition on that capability, one capability block per condition, and the unconditional property is set to the value of the devices not supporting the capability. That value is the Vulkan specification "Unsupported Limit" when it defines one, e.g. 0 for `maxGeometryShaderInvocations`, or otherwise the value of an unsupported limit of that limit type, e.g. `VK_FALSE` for a `max` `VkBool32` limit such as `shaderSignedZeroInfNanPreserveFloat16`. The properties set to that value, the capabilities the profile doesn't set and the features are left unchanged: they are unconditional requirements of the profile. The `depends` analysis check of `vkprofiles validate` reports the properties `--pull depends` moves.
+`vkprofiles transform --pull requirements depends` creates these capability blocks from the unconditional capability blocks of a profile. When a profile doesn't require a capability such as `geometryShader`, its unconditional requirements must also hold for devices without it. `--pull depends` checks each unconditional property against the value those devices report. If a property contradicts it, for example a `maxGeometryShaderInvocations` of 32, the command moves it into a block with a `depends` condition on that capability, one block per condition. It then sets the unconditional value to what devices without the capability report. That value is the Vulkan specification "Unsupported Limit" when it defines one, e.g. 0 for `maxGeometryShaderInvocations`, or otherwise the value of an unsupported limit of that limit type, e.g. `VK_FALSE` for a `max` `VkBool32` limit such as `shaderSignedZeroInfNanPreserveFloat16`. The properties set to that value, the capabilities the profile doesn't set and the features are left unchanged: they are unconditional requirements of the profile. The `depends` analysis check of `vkprofiles validate` reports the properties `--pull depends` moves.
 
 `vkprofiles transform --strip depends` instead removes the dependencies the profile doesn't satisfy: the capability blocks with a `depends` condition the profile doesn't satisfy are removed, and the features and properties whose Vulkan core requirement depends on a condition the profile doesn't satisfy are set to the value of the devices not satisfying it, e.g. `maxGeometryShaderInvocations` to 0 and `shaderInt64` to `VK_FALSE` when the profile requires neither `shaderSharedInt64Atomics` nor `shaderBufferInt64Atomics`. The members without such a value are removed. The stripped profile only requires what every device supporting the profile supports, whatever its optional features.
 
@@ -988,7 +988,7 @@ With this result, the Vulkan application developers know that the ray tracing re
 
 ### Limitations of Vulkan Profiles schema validation
 
-Unfortunately, a profile file would pass schema validation even if it requires a minimum Vulkan API version but uses a Vulkan structure that was introduced after that specified Vulkan Header revision. This makes the profile definition infringe upon its own requirements, which is indeed incorrect. Unfortunately, `vk.xml` is a snapshot of a Vulkan Header revision for a specific Vulkan API version, so it doesn't store with which Vulkan Header revision a Vulkan capability was introduced.
+Schema validation doesn't catch a profile that uses a structure introduced after the Vulkan Header revision of its `api-version`. `vk.xml` describes a single Vulkan Header revision, so it doesn't record which revision introduced each Vulkan capability.
 
 For this reason, we recommend using the Vulkan Profiles schema revision that matches the Vulkan Profile API version minimum requirements. Many revisions of the profiles schema for Vulkan Headers are available on Khronos.org.
 
@@ -1115,7 +1115,7 @@ We typically expect that it would be trivial for a Vulkan application to integra
 
 Checking the support of Vulkan Profiles in the Vulkan application using a Vulkan Profiles API library generated from the Vulkan Profiles that represent the rendering code paths of this Vulkan application, ensure the Vulkan requirements of these rendering code paths remain correctly documented.
 
-This Vulkan Profiles checking also gives a single point of failure in the Vulkan application code to exit cleanly, or choose other rendering code paths. We can expect that the code will be scattered with a lot of asserts to check capability requirements, or that the Vulkan application developer will rely on the Validation layer.
+This Vulkan Profiles checking also gives a single point of failure in the Vulkan application code to exit cleanly, or choose other rendering code paths. Without it, capability checks tend to be scattered across the code as asserts, or developers rely on the Validation layer to catch missing capabilities.
 
 A Vulkan sample using the Vulkan Profiles library is available in the Khronos Vulkan Samples repository.
 
@@ -1135,7 +1135,7 @@ The profile definitions are enabled depending on the preprocessor definitions co
 
 ### Generating Vulkan Profiles API library
 
-The Vulkan Profiles API library is a generated header-only, C++ library. It doesn't support loading dynamically Vulkan Profiles because the solution provides the simplest integration to an engine codebase. In most cases a Vulkan application can't just load a profile, it implements that profile within the codebase. Hence, the Vulkan Profiles API library just simplifies the initialization code of that implementation.
+The Vulkan Profiles API library is a generated header-only, C++ library. It doesn't load profiles at runtime: they are compiled into it, which keeps integration simple. An application rarely loads a profile at runtime anyway. It implements the profile's requirements in its own code, and the library simplifies the initialization code for that.
 
 The Vulkan Profiles API library shipping with the Vulkan SDK serves mostly as an example because it bakes many profiles, most of them being useful for only very restricted scenarios. We expect that most Vulkan developers may be interested in creating their own profiles and generate a copy of the Vulkan Profiles API library for their profiles.
 
