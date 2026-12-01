@@ -50,6 +50,7 @@
 - Fix the Profiles layer warning of a profile written against a newer Vulkan Header than the layer, which read the schema patch version as the Vulkan Header version
 - Generate the profiles schema 0.8.3, adding the `depends` property of capability blocks
 - Remove the `vkprofiles schema` `--upgrade`, `--input` and `--format` options, used once to upgrade the published profiles schemas
+- Use the Vulkan core requirement, or the least capable value when an input profile is below it, for the properties whose values `vkprofiles combine --mode union` and `--mode intersection` can't combine, instead of removing them
 
 ### Fixes:
 - Fix `vkprofiles validate` exiting with success when a profiles file fails the schema validation: the schema errors are reported at error level and the command fails, also when `--validate` is used by the other commands

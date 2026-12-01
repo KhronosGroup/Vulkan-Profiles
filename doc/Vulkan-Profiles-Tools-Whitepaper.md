@@ -436,6 +436,17 @@ vkprofiles combine \
 
 When the generated profile builds on other profiles, `--profile-required-profiles` lists them, for example `--profile-required-profiles "VP_LUNARG_minimum_requirements_1_4"`.
 
+**Values that can't be combined.** `vkprofiles combine` combines each property following its `limittype` in `vk.xml`: the least capable value for an intersection, the most capable value for a union. Some values have no such combination: two `exact` values that differ, `min,pot` values that aren't powers of two, or `min,mul` floating-point values without a common multiple. The `union` and `intersection` modes then use the Vulkan core requirement of the property for the profile API version, from the Vulkan core requirements of the Vulkan Profiles Tools, when the property has one. The requirements depending on a feature or an extension only apply when the generated profile requires it: from every input profile for an intersection, from any input profile for a union. When an input profile has a less capable value than the Vulkan core requirement, the least capable value of the input profiles is used instead. A property without a Vulkan core requirement is removed from the generated profile, as are the features with different values in an intersection. The `difference` mode doesn't use the Vulkan core requirements: it outputs the values of the input profiles.
+
+In practice, the properties that device reports disagree on are mostly `exact` properties without a Vulkan core requirement, which the generated profile doesn't require:
+
+| Properties | Why they are removed |
+| --- | --- |
+| `vendorID`, `deviceID`, `driverID`, `driverName`, `deviceUUID`, `conformanceVersion`, `timestampPeriod` | They identify a device or a driver, or aren't capabilities: no value applies to every device. |
+| `pointClippingBehavior`, `denormBehaviorIndependence`, `roundingModeIndependence`, `uniformTexelBufferOffsetSingleTexelAlignment`, `storageTexelBufferOffsetSingleTexelAlignment` | The Vulkan specification leaves their value to the implementation, without a required value. |
+
+A Vulkan application relying on one of these properties must query it on the device, or the platform profile must set its value explicitly, for example with an additional capability block.
+
 `vkprofiles combine` has no equivalent of the `--strip-duplicate-structs` option of `gen_profiles_file.py`: the generated profile keeps the aliased structures of the device profiles, for example both `VkPhysicalDeviceVulkan11Properties` and `VkPhysicalDeviceMultiviewPropertiesKHR`. These redundant structures are removed with `vkprofiles transform --strip duplication`. When the generated profile requires other profiles, the input directory must also contain their files, for example `VP_LUNARG_minimum_requirements.json`:
 
 ```bash

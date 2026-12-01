@@ -1237,6 +1237,72 @@ class TestCombineLimitType(unittest.TestCase):
         expected_intersection = json.loads(expected_json_intersection)
         self.assertEqual(combined_intersection, expected_intersection)
 
+    def _limits_profile_json(self, profile_name: str, limits: dict) -> str:
+        return json.dumps({
+            "$schema": "https://schema.khronos.org/vulkan/profiles-0.8-latest.json#",
+            "profiles": {
+                profile_name: {"version": 1, "api-version": "1.2.0", "capabilities": ["cap"]}
+            },
+            "capabilities": {
+                "cap": {"properties": {"VkPhysicalDeviceProperties": {"limits": limits}}}
+            }
+        })
+
+    def _combined_limits(self, limits_a: dict, limits_b: dict, mode: str) -> dict:
+        combined = self._run_combine(
+            self._limits_profile_json("VP_TEST_a", limits_a), self._limits_profile_json("VP_TEST_b", limits_b), mode=mode
+        )
+        block = combined["capabilities"].get("VP_TEST_combined_block", {})
+        return block.get("properties", {}).get("VkPhysicalDeviceProperties", {}).get("limits", {})
+
+    def test_combine_limittype_mismatch_core_minimum(self):
+        """
+        Tests values which can't be combined following their limittype, e.g. 'min,pot' values which aren't powers
+        of two: with intersection and union, the Vulkan core requirement of the combined profile Vulkan version is
+        used instead of removing the member (minUniformBufferOffsetAlignment: 256 for Vulkan 1.0), unless a profile
+        value is less capable than the Vulkan core requirement. A member without a Vulkan core requirement
+        (optimalBufferCopyOffsetAlignment) is still removed.
+        """
+        for mode in ("intersection", "union"):
+            with self.subTest(mode=mode):
+                limits = self._combined_limits(
+                    {"minUniformBufferOffsetAlignment": 96, "optimalBufferCopyOffsetAlignment": 96, "maxImageDimension2D": 8192},
+                    {"minUniformBufferOffsetAlignment": 64, "optimalBufferCopyOffsetAlignment": 64, "maxImageDimension2D": 8192},
+                    mode
+                )
+                self.assertEqual(limits, {"minUniformBufferOffsetAlignment": 256, "maxImageDimension2D": 8192})
+
+                # 384 is less capable than the Vulkan core requirement of 256
+                limits = self._combined_limits(
+                    {"minUniformBufferOffsetAlignment": 384}, {"minUniformBufferOffsetAlignment": 64}, mode
+                )
+                self.assertEqual(limits, {"minUniformBufferOffsetAlignment": 384})
+
+    def test_combine_limittype_mismatch_core_minimum_float(self):
+        """
+        Tests 'min,mul' float values without a common multiple: the Vulkan core requirement for the features
+        required by the combined profile is used (lineWidthGranularity: 1.0 when wideLines is supported).
+        """
+        def profile_json(profile_name: str, granularity: float) -> str:
+            return json.dumps({
+                "$schema": "https://schema.khronos.org/vulkan/profiles-0.8-latest.json#",
+                "profiles": {
+                    profile_name: {"version": 1, "api-version": "1.2.0", "capabilities": ["cap"]}
+                },
+                "capabilities": {
+                    "cap": {
+                        "features": {"VkPhysicalDeviceFeatures": {"wideLines": True}},
+                        "properties": {"VkPhysicalDeviceProperties": {"limits": {"lineWidthGranularity": granularity}}}
+                    }
+                }
+            })
+
+        for mode in ("intersection", "union"):
+            with self.subTest(mode=mode):
+                combined = self._run_combine(profile_json("VP_TEST_a", 0.3), profile_json("VP_TEST_b", 0.125), mode=mode)
+                limits = combined["capabilities"]["VP_TEST_combined_block"]["properties"]["VkPhysicalDeviceProperties"]["limits"]
+                self.assertEqual(limits, {"lineWidthGranularity": 1.0})
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
