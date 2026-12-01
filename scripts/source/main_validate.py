@@ -587,7 +587,8 @@ def main_validate(args):
     workaround_bits = getattr(args, 'apply_workarounds', None) or []
     output_dir = Path(args.output) if getattr(args, 'output', None) else None
 
-    vk = initVulkanObject(getattr(args, 'api', 'vulkan') or 'vulkan', getattr(args, 'registry', None))
+    # With video.xml, like 'vkprofiles schema', so that the generated schema checks the video Std structures and enums
+    vk = initVulkanObject(getattr(args, 'api', 'vulkan') or 'vulkan', getattr(args, 'registry', None), video=True)
 
     if output_dir is not None:
         # Write the input profiles files with the workarounds applied to the output directory, leaving the input
