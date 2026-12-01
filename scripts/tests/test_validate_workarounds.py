@@ -32,7 +32,7 @@ if str(scripts_dir) not in sys.path:
 
 from source.vulkan_object_utils import initVulkanObject
 from source.transform_utils import WorkaroundBits
-from source.validate_workarounds import apply_driver_id_workaround, apply_64_bit_strings_workaround, apply_flags_as_numbers_workaround, apply_enums_as_numbers_workaround, apply_undeclared_extension_structures_workaround, apply_mismatching_aliases_workaround, apply_unsupported_feature_properties_workaround, apply_workarounds
+from source.validate_workarounds import apply_driver_id_workaround, apply_64_bit_strings_workaround, apply_flags_as_numbers_workaround, apply_enums_as_numbers_workaround, apply_null_arrays_workaround, apply_unknown_extensions_workaround, apply_undeclared_extension_structures_workaround, apply_mismatching_aliases_workaround, apply_unsupported_feature_properties_workaround, apply_workarounds
 
 
 def make_report(vulkan12_driver_id, khr_driver_id, driver_name="KosmicKrisp") -> dict:
@@ -174,6 +174,58 @@ class TestValidateWorkarounds(unittest.TestCase):
         properties["VkPhysicalDeviceHostImageCopyPropertiesEXT"]["pCopySrcLayouts"] = [999]
         with self.assertLogs(level="WARNING"):
             self.assertEqual(apply_enums_as_numbers_workaround(self.vk, report), [])
+
+    def test_null_arrays_workaround(self):
+        """The pointer array members written as "NULL" are converted to empty arrays, and the arrays and the other members are left unchanged."""
+        report = {
+            "capabilities": {
+                "device": {
+                    "properties": {
+                        "VkPhysicalDeviceLayeredApiPropertiesListKHR": {"layeredApiCount": 0, "pLayeredApis": "NULL"},
+                        "VkPhysicalDeviceVulkan14Properties": {
+                            "copySrcLayoutCount": 0,
+                            "pCopySrcLayouts": "NULL",
+                            "copyDstLayoutCount": 1,
+                            "pCopyDstLayouts": ["VK_IMAGE_LAYOUT_GENERAL"]
+                        },
+                        "VkPhysicalDeviceProperties": {"deviceName": "NULL"}
+                    }
+                }
+            }
+        }
+        changes = apply_null_arrays_workaround(self.vk, report)
+
+        self.assertEqual(len(changes), 2)
+        properties = report["capabilities"]["device"]["properties"]
+        self.assertEqual(properties["VkPhysicalDeviceLayeredApiPropertiesListKHR"]["pLayeredApis"], [])
+        self.assertEqual(properties["VkPhysicalDeviceLayeredApiPropertiesListKHR"]["layeredApiCount"], 0)
+        self.assertEqual(properties["VkPhysicalDeviceVulkan14Properties"]["pCopySrcLayouts"], [])
+        self.assertEqual(properties["VkPhysicalDeviceVulkan14Properties"]["pCopyDstLayouts"], ["VK_IMAGE_LAYOUT_GENERAL"])
+        # A string member which isn't a pointer array is left unchanged
+        self.assertEqual(properties["VkPhysicalDeviceProperties"]["deviceName"], "NULL")
+
+        self.assertEqual(apply_null_arrays_workaround(self.vk, report), [])
+
+    def test_unknown_extensions_workaround(self):
+        """The extensions unknown to the Vulkan registry are removed from every capability block, and the known extensions are kept."""
+        report = {
+            "capabilities": {
+                "device": {
+                    "extensions": {"VK_KHR_maintenance5": 1, "VK_NV_internal_nvpresent": 1, "VK_NV_disk_cache_utils": 1, "VK_EXT_mesh_shader": 1}
+                },
+                "instance": {
+                    "extensions": {"VK_KHR_surface": 25, "VK_VENDOR_private_instance": 1}
+                }
+            }
+        }
+        changes = apply_unknown_extensions_workaround(self.vk, report)
+
+        self.assertEqual(len(changes), 3)
+        capabilities = report["capabilities"]
+        self.assertEqual(capabilities["device"]["extensions"], {"VK_KHR_maintenance5": 1, "VK_EXT_mesh_shader": 1})
+        self.assertEqual(capabilities["instance"]["extensions"], {"VK_KHR_surface": 25})
+
+        self.assertEqual(apply_unknown_extensions_workaround(self.vk, report), [])
 
     def test_undeclared_extension_structures_workaround(self):
         """The extension structures whose extension the block doesn't declare are removed, and the declared, promoted and core structures are kept."""

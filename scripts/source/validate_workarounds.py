@@ -20,7 +20,7 @@
 # - Christophe Riccio <christophe@lunarg.com>
 
 """
-Workarounds for the issues of the device reports exported from GPUInfo.org, applied by 'validate --apply-workarounds'
+Workarounds for the issues of the device reports exported from GPUInfo.org or vulkaninfo, applied by 'validate --apply-workarounds'
 in place to the input profiles files, or to copies written to the 'validate --output' directory.
 """
 
@@ -191,6 +191,41 @@ def apply_enums_as_numbers_workaround(vk: VulkanObject, json_data: dict) -> list
         return field.name
 
     return apply_member_workaround(vk, json_data, convert)
+
+
+def apply_null_arrays_workaround(vk: VulkanObject, json_data: dict) -> list[str]:
+    """
+    Converts to empty arrays the pointer array members of the property structures written as "NULL", e.g. the
+    VkPhysicalDeviceLayeredApiPropertiesListKHR::pLayeredApis of a layeredApiCount of 0, which vulkaninfo writes as
+    "NULL" when the count is 0 or the pointer is null. Returns the description of each change.
+    """
+    def convert(member, value):
+        if value == "NULL" and member.pointer and member.length:
+            return []
+        return value
+
+    return apply_member_workaround(vk, json_data, convert)
+
+
+def apply_unknown_extensions_workaround(vk: VulkanObject, json_data: dict) -> list[str]:
+    """
+    Removes the extensions unknown to the Vulkan registry from the capability blocks, e.g. the private
+    VK_NV_internal_nvpresent and VK_NV_disk_cache_utils extensions that vulkaninfo writes from the extensions the
+    driver exposes. Returns the description of each change.
+    """
+    changes = []
+    for block_name, block in json_data.get("capabilities", {}).items():
+        if not isinstance(block, dict):
+            continue
+        extensions = block.get("extensions")
+        if not isinstance(extensions, dict):
+            continue
+        for ext_name in list(extensions.keys()):
+            if ext_name in vk.extensions:
+                continue
+            changes.append(f"capabilities -> {block_name} -> extensions -> {ext_name}: removed, unknown to the Vulkan registry")
+            del extensions[ext_name]
+    return changes
 
 
 def apply_undeclared_extension_structures_workaround(vk: VulkanObject, json_data: dict) -> list[str]:
@@ -423,7 +458,9 @@ def apply_workarounds(vk: VulkanObject, input_path: Path, workaround_bits: list[
             continue
 
         changes = []
-        # First, so that the other workarounds don't fix the removed structures
+        if WorkaroundBits.UNKNOWN_EXTENSIONS in workaround_bits:
+            changes.extend(apply_unknown_extensions_workaround(vk, json_data))
+        # First of the structure workarounds, so that the other workarounds don't fix the removed structures
         if WorkaroundBits.UNDECLARED_EXTENSION_STRUCTURES in workaround_bits:
             changes.extend(apply_undeclared_extension_structures_workaround(vk, json_data))
         if WorkaroundBits.DRIVER_ID in workaround_bits:
@@ -434,6 +471,8 @@ def apply_workarounds(vk: VulkanObject, input_path: Path, workaround_bits: list[
             changes.extend(apply_flags_as_numbers_workaround(vk, json_data))
         if WorkaroundBits.ENUMS_AS_NUMBERS in workaround_bits:
             changes.extend(apply_enums_as_numbers_workaround(vk, json_data))
+        if WorkaroundBits.NULL_ARRAYS in workaround_bits:
+            changes.extend(apply_null_arrays_workaround(vk, json_data))
         # Last, so that the values are compared once written as expected
         if WorkaroundBits.MISMATCHING_ALIASES in workaround_bits or WorkaroundBits.MISMATCHING_ALIASES_EXTRA in workaround_bits:
             changes.extend(apply_mismatching_aliases_workaround(vk, json_data,
