@@ -32,6 +32,7 @@ from source.vulkan_object_utils import (
     getStructCoreVersion,
     getStructDefiningExtensions,
     evaluateFeatureDepends,
+    gatherSatisfiedCoreRequiredPropertiesForVersion,
     VK_VERSION
 )
 from source.vulkan_object_version import (
@@ -46,6 +47,7 @@ from source.profiles_json_utils import (
     strip_dict_duplication
 )
 from source.transform_pull_required_capabilities import canonicalize_depends, get_depends_block_suffix
+from source.transform_utils import get_parent_property_value
 
 
 # Format features structures combined by their feature flags lists, the other VkFormatProperties2 pNext chain
@@ -150,6 +152,9 @@ class VulkanProfilesCombineGenerator:
         self.vk = vk
         self.mode = 'intersection'
         self.first = True
+        # The Vulkan core property requirements of the combined profile, used for the properties whose values
+        # mismatch, see get_mismatch_value(). None when combining without them, e.g. for a difference.
+        self.core_minimums = None
 
     def is_enum_type(self, type_name: str) -> bool:
         if not type_name:
@@ -215,22 +220,30 @@ class VulkanProfilesCombineGenerator:
 
         capabilities_key = profile_config.name + "_block"
 
-        combined_caps = self.combine_capabilities(
+        self.core_minimums = self.get_core_minimums(
             profile_config.input_jsons,
             profile_config.input_profile_names,
             profile_config.api_version
         )
+        try:
+            combined_caps = self.combine_capabilities(
+                profile_config.input_jsons,
+                profile_config.input_profile_names,
+                profile_config.api_version
+            )
 
-        profile_dict = self.get_profile(profile_config, capabilities_key)
+            profile_dict = self.get_profile(profile_config, capabilities_key)
 
-        # The capability blocks with a 'depends' condition are combined by condition, into a block with the same condition
-        dependent_blocks = {}
-        for depends, dependent_caps in self.combine_dependent_capabilities(
-            profile_config.input_jsons, profile_config.input_profile_names, profile_config.api_version, combined_caps
-        ).items():
-            block_name = f"{capabilities_key}_{get_depends_block_suffix(depends)}"
-            dependent_blocks[block_name] = {"depends": depends, **dependent_caps}
-            profile_dict['capabilities'].append(block_name)
+            # The capability blocks with a 'depends' condition are combined by condition, into a block with the same condition
+            dependent_blocks = {}
+            for depends, dependent_caps in self.combine_dependent_capabilities(
+                profile_config.input_jsons, profile_config.input_profile_names, profile_config.api_version, combined_caps
+            ).items():
+                block_name = f"{capabilities_key}_{get_depends_block_suffix(depends)}"
+                dependent_blocks[block_name] = {"depends": depends, **dependent_caps}
+                profile_dict['capabilities'].append(block_name)
+        finally:
+            self.core_minimums = None
 
         if isinstance(profile_file, dict):
             profile_file.setdefault("capabilities", {})[capabilities_key] = combined_caps
@@ -241,6 +254,102 @@ class VulkanProfilesCombineGenerator:
             for block_name, block in dependent_blocks.items():
                 profile_file.add_capabilities(block_name, block)
             profile_file.add_profile(profile_config.name, profile_dict)
+
+    def get_core_minimums(self, jsons, profile_names, api_version) -> dict:
+        """
+        Returns the Vulkan core property requirements of the combined profile for api_version: the requirements of
+        every Vulkan version up to api_version satisfied by the features and extensions of the unconditional capability
+        blocks the combined profile requires, those of every profile for an intersection, of any profile for a union.
+        The values of the devices not supporting a capability (e.g. a maxTessellationGenerationLevel of 0 without
+        tessellationShader) are not requirements and are not included.
+        """
+        version = VK_VERSION.from_string('.'.join(str(part) for part in api_version))
+        profiles_exts = []
+        profiles_features = []
+        for json_data, profile_name in zip(jsons, profile_names):
+            enabled_exts = set()
+            enabled_features = set()
+            capabilities_dict = json_data.get('capabilities', {})
+            for block_name in collect_block_names(json_data['profiles'][profile_name].get('capabilities', [])):
+                block = capabilities_dict.get(block_name)
+                if not isinstance(block, dict) or get_block_depends(block) is not None:
+                    continue
+                enabled_exts.update(block.get('extensions', {}).keys())
+                for struct_name, members in block.get('features', {}).items():
+                    if isinstance(members, dict):
+                        enabled_features.update((struct_name, member_name) for member_name, value in members.items() if value is True)
+            profiles_exts.append(enabled_exts)
+            profiles_features.append(enabled_features)
+
+        combine_sets = set.union if self.mode == 'union' else set.intersection
+        enabled_exts = combine_sets(*profiles_exts) if profiles_exts else set()
+        enabled_features = combine_sets(*profiles_features) if profiles_features else set()
+
+        core_minimums = {}
+        for ver in VK_VERSION.versions():
+            if ver > version:
+                continue
+            deep_merge_dict(core_minimums, gatherSatisfiedCoreRequiredPropertiesForVersion(
+                self.vk, ver, version, enabled_exts, enabled_features, ignore_unsupported=True
+            ))
+        return core_minimums
+
+    def get_least_capable_value(self, xmlmember, val1, val2):
+        """Returns the least capable of two values of a 'min' or 'max' member, element by element, or None when it can't be determined."""
+        tokens = [t.strip() for t in xmlmember.limitType.split(',')] if xmlmember.limitType else []
+        if 'min' in tokens:
+            pick = max
+        elif 'max' in tokens:
+            pick = min
+        else:
+            return None
+        if isinstance(val1, dict) and isinstance(val2, dict) and val1.keys() == val2.keys():
+            values = {key: self.get_least_capable_value(xmlmember, val1[key], val2[key]) for key in val1}
+            return None if None in values.values() else values
+        if isinstance(val1, list) and isinstance(val2, list) and len(val1) == len(val2):
+            values = [self.get_least_capable_value(xmlmember, v1, v2) for v1, v2 in zip(val1, val2)]
+            return None if None in values else values
+        if isinstance(val1, bool) or isinstance(val2, bool):
+            return None
+        if isinstance(val1, (int, float)) and isinstance(val2, (int, float)):
+            return pick(val1, val2)
+        return None
+
+    def get_mismatch_value(self, struct_name, member, xmlmember, values):
+        """
+        Returns the value of a member whose values can't be combined following its limittype, e.g. 'min,pot' values
+        which aren't powers of two or 'min,mul' values without a common multiple, or None to remove the member.
+        Instead of removing the member, the Vulkan core requirement of the combined profile Vulkan version is used,
+        or, when a profile defines a less capable value than the Vulkan core requirement, the least capable value
+        of the profiles.
+        """
+        if self.core_minimums is None or xmlmember is None:
+            return None
+        lookup_struct = 'VkPhysicalDeviceProperties' if struct_name in ('VkPhysicalDeviceLimits', 'VkPhysicalDeviceSparseProperties') else struct_name
+        found, core_value = get_parent_property_value(self.core_minimums, lookup_struct, member, self.vk)
+        if not found:
+            return None
+        if xmlmember.type in ('uint64_t', 'VkDeviceSize') and not isinstance(core_value, (list, dict)):
+            core_value = int(core_value)
+        elif xmlmember.type == 'float' and not isinstance(core_value, (list, dict)):
+            core_value = float(core_value)
+
+        value = copy.deepcopy(core_value)
+        for profile_value in values:
+            least_capable = self.get_least_capable_value(xmlmember, value, profile_value)
+            if least_capable is None:
+                return None
+            value = least_capable
+        logging.info(f"The {self.mode} of '{struct_name}::{member}' values {values} can't be combined, using {value} based on the Vulkan core requirement {core_value}")
+        return value
+
+    def resolve_mismatch(self, combined, member, xmlmember, struct_name, values):
+        """Sets combined[member] to get_mismatch_value() or removes the member when it returns None."""
+        value = self.get_mismatch_value(struct_name, member, xmlmember, values)
+        if value is None:
+            del combined[member]
+        else:
+            combined[member] = value
 
     def combine_dependent_capabilities(self, jsons, profile_names, api_version, combined_caps: dict) -> dict[str, dict]:
         """
@@ -972,14 +1081,14 @@ class VulkanProfilesCombineGenerator:
                         if w is not None and h is not None:
                             combined[member]['width'], combined[member]['height'] = w, h
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     elif is_mul:
                         w = self._combine_min_mul_union(combined[member]['width'], entry[member]['width'])
                         h = self._combine_min_mul_union(combined[member]['height'], entry[member]['height'])
                         if w is not None and h is not None:
                             combined[member]['width'], combined[member]['height'] = w, h
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     else:
                         combined[member]['width'] = min(combined[member]['width'], entry[member]['width'])
                         combined[member]['height'] = min(combined[member]['height'], entry[member]['height'])
@@ -991,7 +1100,7 @@ class VulkanProfilesCombineGenerator:
                         if w is not None and h is not None and d is not None:
                             combined[member]['width'], combined[member]['height'], combined[member]['depth'] = w, h, d
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     elif is_mul:
                         w = self._combine_min_mul_union(combined[member]['width'], entry[member]['width'])
                         h = self._combine_min_mul_union(combined[member]['height'], entry[member]['height'])
@@ -999,7 +1108,7 @@ class VulkanProfilesCombineGenerator:
                         if w is not None and h is not None and d is not None:
                             combined[member]['width'], combined[member]['height'], combined[member]['depth'] = w, h, d
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     else:
                         combined[member]['width'] = min(combined[member]['width'], entry[member]['width'])
                         combined[member]['height'] = min(combined[member]['height'], entry[member]['height'])
@@ -1024,21 +1133,21 @@ class VulkanProfilesCombineGenerator:
                     if valid:
                         combined[member] = res_arr
                     else:
-                        del combined[member]
+                        self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                 else:
                     if is_pot:
                         res = self._combine_min_pot_union(combined[member], entry[member])
                         if res is not None:
                             combined[member] = res
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     elif is_mul:
                         is_float = (xmlmember.type == 'float') or isinstance(combined[member], float) or isinstance(entry[member], float)
                         res = self._combine_min_mul_union(combined[member], entry[member], is_float)
                         if res is not None:
                             combined[member] = res
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     else:
                         combined[member] = min(combined[member], entry[member])
             elif is_bitmask:
@@ -1081,14 +1190,14 @@ class VulkanProfilesCombineGenerator:
                         if w is not None and h is not None:
                             combined[member]['width'], combined[member]['height'] = w, h
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     elif is_mul:
                         w = self._combine_min_mul_intersection(combined[member]['width'], entry[member]['width'])
                         h = self._combine_min_mul_intersection(combined[member]['height'], entry[member]['height'])
                         if w is not None and h is not None:
                             combined[member]['width'], combined[member]['height'] = w, h
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     else:
                         combined[member]['width'] = max(combined[member]['width'], entry[member]['width'])
                         combined[member]['height'] = max(combined[member]['height'], entry[member]['height'])
@@ -1100,7 +1209,7 @@ class VulkanProfilesCombineGenerator:
                         if w is not None and h is not None and d is not None:
                             combined[member]['width'], combined[member]['height'], combined[member]['depth'] = w, h, d
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     elif is_mul:
                         w = self._combine_min_mul_intersection(combined[member]['width'], entry[member]['width'])
                         h = self._combine_min_mul_intersection(combined[member]['height'], entry[member]['height'])
@@ -1108,7 +1217,7 @@ class VulkanProfilesCombineGenerator:
                         if w is not None and h is not None and d is not None:
                             combined[member]['width'], combined[member]['height'], combined[member]['depth'] = w, h, d
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     else:
                         combined[member]['width'] = max(combined[member]['width'], entry[member]['width'])
                         combined[member]['height'] = max(combined[member]['height'], entry[member]['height'])
@@ -1133,21 +1242,21 @@ class VulkanProfilesCombineGenerator:
                     if valid:
                         combined[member] = res_arr
                     else:
-                        del combined[member]
+                        self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                 else:
                     if is_pot:
                         res = self._combine_min_pot_intersection(combined[member], entry[member])
                         if res is not None:
                             combined[member] = res
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     elif is_mul:
                         is_float = (xmlmember.type == 'float') or isinstance(combined[member], float) or isinstance(entry[member], float)
                         res = self._combine_min_mul_intersection(combined[member], entry[member], is_float)
                         if res is not None:
                             combined[member] = res
                         else:
-                            del combined[member]
+                            self.resolve_mismatch(combined, member, xmlmember, property_name, [combined[member], entry[member]])
                     else:
                         if xmlmember.type in ('uint64_t', 'VkDeviceSize'):
                             combined[member] = max(int(entry[member]), int(combined[member]))
