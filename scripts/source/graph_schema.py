@@ -174,6 +174,8 @@ GRAPH_JSON_SCHEMA = {
                 "64-bit-strings",
                 "flags-as-numbers",
                 "enums-as-numbers",
+                "null-arrays",
+                "unknown-extensions",
                 "undeclared-extension-structures",
                 "mismatching-aliases",
                 "mismatching-aliases-extra",
