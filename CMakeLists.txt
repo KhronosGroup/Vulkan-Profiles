@@ -248,7 +248,8 @@ if (BUILD_WHITEPAPER_PDF)
     add_subdirectory(doc)
 endif()
 
-# Lists the repository root Markdown files in the IDE, next to the VpWhitepaperPdf target.
+# Lists the repository Markdown documentation in the IDE, next to the VpWhitepaperPdf target.
+# The whitepaper is listed here so it is visible even when BUILD_WHITEPAPER_PDF is OFF.
 add_custom_target(VpDocumentation SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/OVERVIEW.md"
@@ -256,5 +257,6 @@ add_custom_target(VpDocumentation SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/CONTRIBUTING.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/doc/Vulkan-Profiles-Tools-Whitepaper.md"
 )
 set_target_properties(VpDocumentation PROPERTIES FOLDER "Documentation")
