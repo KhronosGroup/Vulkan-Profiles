@@ -42,7 +42,10 @@ add_custom_command(
     VERBATIM
 )
 
-add_custom_target(VpWhitepaperPdf ALL DEPENDS "${WHITEPAPER_OUTPUT}")
+add_custom_target(VpWhitepaperPdf ALL
+    DEPENDS "${WHITEPAPER_OUTPUT}"
+    SOURCES "${DOC_PDF_SCRIPT}" "${DOC_PDF_CSS}" "${CMAKE_CURRENT_SOURCE_DIR}/requirements.txt"
+)
 set_target_properties(VpWhitepaperPdf PROPERTIES FOLDER "Documentation")
 if (TARGET python_venv)
     add_dependencies(VpWhitepaperPdf python_venv)
