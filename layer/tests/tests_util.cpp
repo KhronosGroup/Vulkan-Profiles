@@ -148,5 +148,24 @@ TEST(TestsUtil, DefaultFeatureValues) {
 
     EXPECT_EQ(DEFAULT_FEATURE_VALUES_DEVICE, GetDefaultFeatureValues("DEFAULT_FEATURE_VALUES_DEVICE"));
 
+    std::string string_value_specification = GetDefaultFeatureValuesString(DEFAULT_FEATURE_VALUES_SPECIFICATION);
+    EXPECT_STREQ("DEFAULT_FEATURE_VALUES_SPECIFICATION", string_value_specification.c_str());
+
+    EXPECT_EQ(DEFAULT_FEATURE_VALUES_SPECIFICATION, GetDefaultFeatureValues("DEFAULT_FEATURE_VALUES_SPECIFICATION"));
+
     EXPECT_EQ(DEFAULT_FEATURE_VALUES_DEVICE, GetDefaultFeatureValues("POUET"));
+}
+
+TEST(TestsUtil, DefaultPropertyValues) {
+    std::string string_value_device = GetDefaultPropertyValuesString(DEFAULT_PROPERTY_VALUES_DEVICE);
+    EXPECT_STREQ("DEFAULT_PROPERTY_VALUES_DEVICE", string_value_device.c_str());
+
+    EXPECT_EQ(DEFAULT_PROPERTY_VALUES_DEVICE, GetDefaultPropertyValues("DEFAULT_PROPERTY_VALUES_DEVICE"));
+
+    std::string string_value_specification = GetDefaultPropertyValuesString(DEFAULT_PROPERTY_VALUES_SPECIFICATION);
+    EXPECT_STREQ("DEFAULT_PROPERTY_VALUES_SPECIFICATION", string_value_specification.c_str());
+
+    EXPECT_EQ(DEFAULT_PROPERTY_VALUES_SPECIFICATION, GetDefaultPropertyValues("DEFAULT_PROPERTY_VALUES_SPECIFICATION"));
+
+    EXPECT_EQ(DEFAULT_PROPERTY_VALUES_DEVICE, GetDefaultPropertyValues("POUET"));
 }

@@ -56,6 +56,7 @@ std::string GetDebugReportsLog(DebugActionFlags flags);
 #define kLayerSettingsExcludeDeviceExtensions "exclude_device_extensions"
 #define kLayerSettingsExcludeFormats "exclude_formats"
 #define kLayerSettingsDefaultFeatureValues "default_feature_values"
+#define kLayerSettingsDefaultPropertyValues "default_property_values"
 #define kLayerSettingsUnknownFeatureValues "unknown_feature_values"
 
 

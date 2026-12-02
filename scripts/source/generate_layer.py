@@ -19,6 +19,7 @@
 # - Ziga Markus <ziga@lunarg.com>
 # - Christophe Riccio <christophe@lunarg.com>
 
+import json
 import logging
 import re
 from collections import OrderedDict
@@ -27,6 +28,7 @@ from vulkan_object import VulkanObject
 from source.vulkan_object_version import VK_VERSION
 from source.generate_api_library import LibraryMember
 from source.generate_profiles_doc import DocRegistry, DocStruct
+from source.vulkan_object_utils import StructCapabilityAlias, gatherCapabilityAliases, parse_property_value
 
 # Returned structures with count + pointer to array members, the VkFormatProperties2 pNext chain ones are generated separately
 STRUCTS_DISALLOWED = [ 'VkDrmFormatModifierPropertiesListEXT', 'VkDrmFormatModifierPropertiesList2EXT' ]
@@ -96,6 +98,7 @@ INCLUDES_HEADER = '''
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
@@ -113,8 +116,8 @@ GLOBAL_CONSTANTS = '''
 // layer/VkLayer_khronos_profiles.json.in
 
 const uint32_t kVersionProfilesMajor = 1;
-const uint32_t kVersionProfilesMinor = 3;
-const uint32_t kVersionProfilesPatch = 1;
+const uint32_t kVersionProfilesMinor = 4;
+const uint32_t kVersionProfilesPatch = 0;
 const uint32_t kVersionProfilesImplementation =
     VK_MAKE_VERSION(kVersionProfilesMajor, kVersionProfilesMinor, kVersionProfilesPatch);
 
@@ -328,6 +331,7 @@ class JsonLoader {
     VkResult LoadFile(const std::string& filename);
     void ReadProfileApiVersion();
     VkResult LoadDevice(const char* device_name, PhysicalDeviceData *pdd);
+    VkResult LoadDeviceProfiles(const char* device_name);
     VkResult ReadProfile(const char* device_name, const Json::Value& root, const std::vector<std::vector<std::string>> &capabilities, bool requested_profile, bool enable_warnings);
     uint32_t GetProfileApiVersion() const { return profile_api_version_; }
     void CollectProfiles(const std::string& profile_name, std::vector<std::string>& results) const;
@@ -342,6 +346,8 @@ class JsonLoader {
     std::uint32_t profile_api_version_;
     std::vector<std::string> excluded_extensions_;
     std::vector<std::string> excluded_formats_;
+    // The "<structure>::<member>" names of the features and properties set by the loaded profiles
+    std::set<std::string> profile_members_;
 
     struct Extension {
         std::string name;
@@ -370,6 +376,9 @@ class JsonLoader {
     bool GetQueueFamilyProperties(const char* device_name, const Json::Value &qf_props, QueueFamilyProperties *dest);
     bool OrderQueueFamilyProperties(ArrayOfVkQueueFamilyProperties *qfp);
     void AddPromotedExtensions(uint32_t api_level);
+    void RecordProfileMembers(const Json::Value &structs);
+    bool IsSpecificationStructAvailable(uint32_t version, const char *extension) const;
+    void SetSpecificationValues(const char *device_name);
 '''
 
 JSON_LOADER_END = '''
@@ -1066,6 +1075,127 @@ GET_VALUE_FUNCTIONS = '''
         }
         return count;
     }
+'''
+
+SPECIFICATION_VALUES_FUNCTIONS = '''
+void JsonLoader::RecordProfileMembers(const Json::Value &structs) {
+    for (const auto &struct_name : structs.getMemberNames()) {
+        const Json::Value &members = structs[struct_name];
+        if (!members.isObject()) {
+            continue;
+        }
+        for (const auto &member : members.getMemberNames()) {
+            // The limits and sparse properties are nested in VkPhysicalDeviceProperties
+            if (struct_name == "VkPhysicalDeviceProperties" && (member == "limits" || member == "sparseProperties") && members[member].isObject()) {
+                const std::string nested_struct_name = member == "limits" ? "VkPhysicalDeviceLimits" : "VkPhysicalDeviceSparseProperties";
+                for (const auto &nested_member : members[member].getMemberNames()) {
+                    profile_members_.insert(nested_struct_name + "::" + nested_member);
+                }
+            } else {
+                profile_members_.insert(struct_name + "::" + member);
+            }
+        }
+    }
+}
+
+bool JsonLoader::IsSpecificationStructAvailable(uint32_t version, const char *extension) const {
+    if (version != 0 && pdd_->GetEffectiveVersion() < version) {
+        return false;
+    }
+    if (extension == nullptr) {
+        return true;
+    }
+    for (const auto &excluded_extension : excluded_extensions_) {
+        if (excluded_extension == extension) {
+            return false;
+        }
+    }
+    if (layer_settings.simulate.capabilities & SIMULATE_EXTENSIONS_BIT) {
+        return PhysicalDeviceData::HasSimulatedExtension(pdd_, extension);
+    }
+    return PhysicalDeviceData::HasExtension(pdd_, extension);
+}
+'''
+
+SET_SPECIFICATION_VALUES = '''void JsonLoader::SetSpecificationValues(const char *device_name) {
+    const bool set_features = (layer_settings.simulate.capabilities & SIMULATE_FEATURES_BIT) &&
+                              layer_settings.simulate.default_feature_values == DEFAULT_FEATURE_VALUES_SPECIFICATION;
+    const bool set_properties = (layer_settings.simulate.capabilities & SIMULATE_PROPERTIES_BIT) &&
+                                layer_settings.simulate.default_property_values == DEFAULT_PROPERTY_VALUES_SPECIFICATION;
+    if (!set_features && !set_properties) {
+        return;
+    }
+
+    // The requirements of the Vulkan version and the extensions of the simulated device
+    const uint32_t api_version = pdd_->physical_device_properties_.apiVersion;
+
+    Json::CharReaderBuilder builder;
+    const std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+
+    uint32_t feature_count = 0;
+    uint32_t property_count = 0;
+    for (const auto &value : GetSpecificationValues()) {
+        if (value.feature ? !set_features : !set_properties) {
+            continue;
+        }
+
+        // The capabilities defined by the profiles are kept
+        bool defined_by_profile = false;
+        for (const auto &spec_struct : value.structs) {
+            if (profile_members_.count(std::string(spec_struct.name) + "::" + value.member) > 0) {
+                defined_by_profile = true;
+                break;
+            }
+        }
+        if (defined_by_profile) {
+            continue;
+        }
+
+        if (!CheckDepends("Vulkan specification requirements", value.depends, api_version)) {
+            continue;
+        }
+
+        Json::Value json_value;
+        std::string errs;
+        const std::size_t length = std::strlen(value.value);
+        if (!reader->parse(value.value, value.value + length, &json_value, &errs)) {
+            continue;
+        }
+
+        bool set = false;
+        for (const auto &spec_struct : value.structs) {
+            if (!IsSpecificationStructAvailable(spec_struct.version, spec_struct.extension)) {
+                continue;
+            }
+
+            Json::Value structs;
+            structs[spec_struct.name][value.member] = json_value;
+            if (value.feature) {
+                GetFeature(device_name, false, structs, spec_struct.name);
+            } else {
+                GetProperty(device_name, false, structs, spec_struct.name);
+            }
+            set = true;
+        }
+
+        if (set) {
+            if (value.feature) {
+                ++feature_count;
+            } else {
+                ++property_count;
+            }
+            LogMessage(&layer_settings, DEBUG_REPORT_DEBUG_BIT, "Setting \\"%s::%s\\" to the Vulkan specification requirement %s, required by \\"%s\\".\\n",
+                value.structs[0].name, value.member, value.value, value.depends);
+        }
+    }
+
+    if (set_features) {
+        LogMessage(&layer_settings, DEBUG_REPORT_NOTIFICATION_BIT, "- %u features not defined by the profiles set to the Vulkan specification requirements.\\n", feature_count);
+    }
+    if (set_properties) {
+        LogMessage(&layer_settings, DEBUG_REPORT_NOTIFICATION_BIT, "- %u properties not defined by the profiles set to the Vulkan specification requirements.\\n", property_count);
+    }
+}
 '''
 
 JSON_LOADER_NON_GENERATED = '''
@@ -1787,6 +1917,8 @@ VkResult JsonLoader::ReadProfile(const char *device_name, const Json::Value& roo
                     failed = true;
                 }
 
+                RecordProfileMembers(features);
+
                 for (const auto &feature : features.getMemberNames()) {
                     if (features.isMember("VkPhysicalDeviceVulkan11Features")) {
                         pdd_->vulkan_1_1_features_written_ = true;
@@ -1812,6 +1944,8 @@ VkResult JsonLoader::ReadProfile(const char *device_name, const Json::Value& roo
                 if (duplicated) {
                     failed = true;
                 }
+
+                RecordProfileMembers(properties);
 
                 if (properties.isMember("VkPhysicalDeviceVulkan11Properties")) {
                     pdd_->vulkan_1_1_properties_written_ = true;
@@ -2399,7 +2533,17 @@ void JsonLoader::CollectProfiles(const std::string& profile_name, std::vector<st
 
 VkResult JsonLoader::LoadDevice(const char* device_name, PhysicalDeviceData *pdd) {
     pdd_ = pdd;
+    profile_members_.clear();
 
+    const VkResult result = LoadDeviceProfiles(device_name);
+    if (result == VK_SUCCESS) {
+        // Set the capabilities not defined by the loaded profiles to the Vulkan specification requirements
+        SetSpecificationValues(device_name);
+    }
+    return result;
+}
+
+VkResult JsonLoader::LoadDeviceProfiles(const char* device_name) {
     const std::string &requested_profile_name = layer_settings.simulate.profile_name;
 
     if (this->profiles_file_roots_.empty() && (requested_profile_name.empty() || requested_profile_name == "${VP_DEFAULT}")) {
@@ -4119,6 +4263,8 @@ class VulkanProfilesLayerGenerator():
             f.write(QUEUE_FAMILY_FUNCTIONS)
             f.write(self.generate_add_promoted_extensions())
             f.write(READ_PROFILE)
+            f.write(SPECIFICATION_VALUES_FUNCTIONS)
+            f.write(self.generate_specification_values())
             f.write(self.generate_json_get_value())
             f.write(GET_UNDEFINE)
             f.write(INSTANCE_FUNCTIONS)
@@ -5764,6 +5910,155 @@ class VulkanProfilesLayerGenerator():
             gen += '        }'
         gen += '\n'
 
+        return gen
+
+    def get_specification_value_json(self, struct_name, member_name, value):
+        """The JSON text of a Vulkan specification requirement value, as written in a profile, None when the layer can't set it."""
+        member = self.registry.structs[struct_name].members[member_name]
+        if value is None or isinstance(value, str):
+            # Implementation-dependent value or a value computed from other properties, the device value is kept
+            return None
+        if isinstance(value, bool):
+            return 'true' if value else 'false'
+        if isinstance(value, (int, float)):
+            return json.dumps(value)
+        if member.type in ('VkExtent2D', 'VkExtent3D'):
+            fields = ['width', 'height', 'depth']
+            if len(value) != (2 if member.type == 'VkExtent2D' else 3) or not all(isinstance(v, int) for v in value):
+                return None
+            return json.dumps(dict(zip(fields, value)))
+        if member.type in self.registry.bitmasks:
+            if not all(isinstance(v, str) and v.startswith('VK_') for v in value):
+                return None
+            return json.dumps(value)
+        if member.type in self.registry.enums:
+            if len(value) != 1 or not isinstance(value[0], str):
+                return None
+            return json.dumps(value[0])
+        if member.isArray and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+            return json.dumps(value)
+        return None
+
+    def get_specification_struct(self, struct_name, member_name, extends, additional):
+        """The C++ initializer of a structure the layer can set a specification requirement member of, None otherwise."""
+        struct = self.registry.structs.get(struct_name)
+        if struct is None or member_name not in struct.members:
+            return None
+        if struct_name in self.ignored_structs or struct_name in self.broken_pnext_structs:
+            return None
+        if not (extends in struct.extends or struct_name in additional):
+            return None
+        if self.struct_or_extension_platform(struct_name):
+            return None
+        version = '0'
+        extension = 'nullptr'
+        if struct.definedByVersion:
+            if struct.definedByVersion.major != 1 or struct.definedByVersion.minor != 0:
+                version = struct.definedByVersion.versionMacro
+        else:
+            ext = self.registry.extensions[struct.definedByExtensions[0]]
+            if ext.name not in self.emulated_extensions:
+                extension = ext.upperCaseName + '_EXTENSION_NAME'
+        return '{{"{0}", {1}, {2}}}'.format(struct_name, version, extension)
+
+    def is_specification_depends_supported(self, depends):
+        """Whether the layer can evaluate the feature symbols of a 'depends' condition."""
+        if not depends:
+            return True
+        for symbol in re.findall(r'[A-Za-z0-9_:]+', depends):
+            if '::' not in symbol:
+                continue
+            struct_name = symbol.split('::')[0]
+            struct = self.registry.structs.get(struct_name)
+            if struct is None or struct_name in self.ignored_structs:
+                return False
+            if not ('VkPhysicalDeviceFeatures2' in struct.extends or struct_name in self.additional_features):
+                return False
+            if self.struct_or_extension_platform(struct_name):
+                return False
+        return True
+
+    def generate_specification_values(self):
+        """Generates the Vulkan specification requirements the layer uses for the capabilities the profiles don't define."""
+        vk = self.registry.vk
+
+        # The extension requirements first, so the Vulkan version requirements take precedence over them
+        sources = [ (name, ext) for name, ext in vk.extensions.items() if not self.registry.extensions[name].platform ]
+        sources += sorted(vk.versions.items(), key = lambda item: VK_VERSION(item[0]))
+
+        entries = []
+        for kind, extends, additional in [ ('feature', 'VkPhysicalDeviceFeatures2', self.additional_features),
+                                           ('property', 'VkPhysicalDeviceProperties2', self.additional_properties) ]:
+            for source_name, source in sources:
+                for requirement in getattr(source, kind + 'Requirement', None) or []:
+                    if requirement.struct not in self.registry.structs:
+                        continue
+                    if kind == 'feature':
+                        member_name = requirement.field
+                        if ',' in member_name:
+                            # At least one of the features is required, the layer can't decide which
+                            continue
+                        if member_name not in self.registry.structs[requirement.struct].members:
+                            continue
+                        value_json = 'true'
+                    else:
+                        member_name = requirement.name
+                        if member_name not in self.registry.structs[requirement.struct].members:
+                            continue
+                        value_json = self.get_specification_value_json(requirement.struct, member_name,
+                            parse_property_value(vk, requirement.struct, member_name, requirement.value))
+                        if value_json is None:
+                            continue
+
+                    if not self.is_specification_depends_supported(requirement.depends):
+                        continue
+
+                    names = [ (requirement.struct, member_name) ]
+                    for alias in gatherCapabilityAliases(vk, StructCapabilityAlias(requirement.struct, member_name)):
+                        if isinstance(alias, StructCapabilityAlias) and (alias.struct, alias.member) not in names:
+                            names.append((alias.struct, alias.member))
+
+                    # All the structures defining the capability, so the profile setting any of them is detected
+                    # and the value is set in each structure the layer simulates, keeping TransferValue() consistent
+                    structs = []
+                    for struct_name, alias_member in names:
+                        if alias_member != member_name:
+                            continue
+                        struct = self.get_specification_struct(struct_name, member_name, extends, additional)
+                        if struct is not None and struct not in structs:
+                            structs.append(struct)
+                    if not structs:
+                        continue
+
+                    depends = source_name
+                    if requirement.depends:
+                        depends += '+(' + requirement.depends + ')'
+
+                    entries.append('        {{{0}, "{1}", "{2}", {3}, {{{4}}}}},\n'.format(
+                        'true' if kind == 'feature' else 'false', depends, member_name,
+                        json.dumps(value_json), ', '.join(structs)))
+
+        gen = '\n'
+        gen += 'struct SpecificationStruct {\n'
+        gen += '    const char *name;\n'
+        gen += '    uint32_t version;       // Vulkan version providing the structure, 0 when not needed\n'
+        gen += '    const char *extension;  // Extension providing the structure, nullptr when not needed\n'
+        gen += '};\n\n'
+        gen += 'struct SpecificationValue {\n'
+        gen += '    bool feature;\n'
+        gen += '    const char *depends;  // Condition of the requirement, with the \'depends\' syntax of the capability blocks\n'
+        gen += '    const char *member;\n'
+        gen += '    const char *value;    // JSON value, as written in a profile\n'
+        gen += '    std::vector<SpecificationStruct> structs;  // Structures defining the member\n'
+        gen += '};\n\n'
+        gen += '// The Vulkan specification requirements, the extension requirements first so the Vulkan version requirements take precedence\n'
+        gen += 'static const std::vector<SpecificationValue> &GetSpecificationValues() {\n'
+        gen += '    static const std::vector<SpecificationValue> values = {\n'
+        gen += ''.join(entries)
+        gen += '    };\n'
+        gen += '    return values;\n'
+        gen += '}\n\n'
+        gen += SET_SPECIFICATION_VALUES
         return gen
 
     def generate_add_promoted_extensions(self):

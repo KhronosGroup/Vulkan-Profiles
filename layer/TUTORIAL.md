@@ -109,6 +109,12 @@ The *Profiles layer* loads the capability blocks of a profile without a `depends
 The Vulkan versions of the condition are evaluated with the simulated API version, the extensions with the simulated device extensions when extensions are simulated, otherwise with the actual device extensions, and the features with the simulated device features.
 A capability block is only loaded when its `depends` condition is satisfied.
 
+The `default_feature_values` and `default_property_values` settings select the values of the features and properties the loaded profiles don't define.
+By default, the *Profiles layer* reports the actual device values.
+With `DEFAULT_FEATURE_VALUES_SPECIFICATION` and `DEFAULT_PROPERTY_VALUES_SPECIFICATION`, it reports the requirements of the Vulkan specification instead: the features and properties required by the simulated API version and the simulated device extensions, including the requirements conditioned on a feature, e.g. the tessellation limits are 0 when `tessellationShader` isn't supported.
+The other features are reported unsupported, and the properties without a required value, e.g. `deviceID` or `timestampPeriod`, keep the actual device values.
+These requirements are generated from the Vulkan specification data of the `vkprofiles` tool.
+
 ## Layer Options
 
 The options for this layer are specified in `VkLayer_khronos_profiles.json`. The option details are in [profiles_layer.html](https://vulkan.lunarg.com/doc/sdk/latest/windows/profiles_layer.html).

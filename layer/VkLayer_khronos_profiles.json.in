@@ -5,7 +5,7 @@
         "type": "GLOBAL",
         "library_path": "@JSON_LIBRARY_PATH@",
         "api_version": "@JSON_API_VERSION@",
-        "implementation_version": "1.3.1",
+        "implementation_version": "1.4.0",
         "status": "STABLE",
         "description": "Khronos Profiles layer",
         "introduction": "The Khronos Profiles layer helps test across a wide range of hardware capabilities without requiring a physical copy of every device.",
@@ -193,6 +193,11 @@
                                             "key": "DEFAULT_FEATURE_VALUES_FALSE",
                                             "label": "Use False",
                                             "description": "When a feature is not mentioned in the select Vulkan profiles, set it to false."
+                                        },
+                                        {
+                                            "key": "DEFAULT_FEATURE_VALUES_SPECIFICATION",
+                                            "label": "Use Vulkan Specification Requirements",
+                                            "description": "When a feature is not mentioned in the select Vulkan profiles, set it to true if the Vulkan specification requires it for the profile Vulkan version or the profile extensions, and to false otherwise."
                                         }
                                     ]
                                 },
@@ -221,7 +226,29 @@
                         {
                             "key": "SIMULATE_PROPERTIES_BIT",
                             "label": "Properties",
-                            "description": "The Vulkan device will report the properties from the selected Profile."
+                            "description": "The Vulkan device will report the properties from the selected Profile.",
+                            "settings": [
+                                {
+                                    "key": "default_property_values",
+                                    "label": "Unspecified Properties",
+                                    "description": "Property values when not specified in the select Vulkan profiles.",
+                                    "status": "STABLE",
+                                    "type": "ENUM",
+                                    "default": "DEFAULT_PROPERTY_VALUES_DEVICE",
+                                    "flags": [
+                                        {
+                                            "key": "DEFAULT_PROPERTY_VALUES_DEVICE",
+                                            "label": "Use Device Values",
+                                            "description": "When a property is not mentioned in the select Vulkan profiles, set it to the physical device value."
+                                        },
+                                        {
+                                            "key": "DEFAULT_PROPERTY_VALUES_SPECIFICATION",
+                                            "label": "Use Vulkan Specification Requirements",
+                                            "description": "When a property is not mentioned in the select Vulkan profiles, set it to the value required by the Vulkan specification for the profile Vulkan version, the profile extensions and the simulated features. A property without a required value, such as an identifier, keeps the physical device value."
+                                        }
+                                    ]
+                                }
+                            ]
                         },
                         {
                             "key": "SIMULATE_EXTENSIONS_BIT",
