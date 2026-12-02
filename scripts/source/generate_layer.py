@@ -379,6 +379,7 @@ class JsonLoader {
     void RecordProfileMembers(const Json::Value &structs);
     bool IsSpecificationStructAvailable(uint32_t version, const char *extension) const;
     void SetSpecificationValues(const char *device_name);
+    void SetSpecificationFormats();
 '''
 
 JSON_LOADER_END = '''
@@ -1195,6 +1196,55 @@ SET_SPECIFICATION_VALUES = '''void JsonLoader::SetSpecificationValues(const char
     if (set_properties) {
         LogMessage(&layer_settings, DEBUG_REPORT_NOTIFICATION_BIT, "- %u properties not defined by the profiles set to the Vulkan specification requirements.\\n", property_count);
     }
+}
+'''
+
+SET_SPECIFICATION_FORMATS = '''void JsonLoader::SetSpecificationFormats() {
+    if (!(layer_settings.simulate.capabilities & SIMULATE_FORMATS_BIT) ||
+        layer_settings.simulate.default_format_values != DEFAULT_FORMAT_VALUES_SPECIFICATION) {
+        return;
+    }
+
+    // The requirements of the Vulkan version of the simulated device
+    const uint32_t api_version = pdd_->physical_device_properties_.apiVersion;
+
+    // The formats defined by the profiles are kept
+    std::unordered_set<uint32_t> profile_formats;
+    for (const auto &format_properties : pdd_->map_of_format_properties_) {
+        profile_formats.insert(format_properties.first);
+    }
+
+    std::unordered_set<uint32_t> set_formats;
+    for (const auto &value : GetSpecificationFormats()) {
+        if (profile_formats.count(value.format) > 0) {
+            continue;
+        }
+
+        if (!CheckDepends("Vulkan specification requirements", value.depends, api_version)) {
+            continue;
+        }
+
+        VkFormatProperties &properties = pdd_->map_of_format_properties_[value.format];
+        properties.linearTilingFeatures |= value.linearTilingFeatures;
+        properties.optimalTilingFeatures |= value.optimalTilingFeatures;
+        properties.bufferFeatures |= value.bufferFeatures;
+
+        auto iter = pdd_->map_of_format_properties_3_.find(value.format);
+        if (iter == pdd_->map_of_format_properties_3_.end()) {
+            VkFormatProperties3 properties_3 = {VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3};
+            iter = pdd_->map_of_format_properties_3_.emplace(value.format, properties_3).first;
+        }
+        iter->second.linearTilingFeatures |= value.linearTilingFeatures;
+        iter->second.optimalTilingFeatures |= value.optimalTilingFeatures;
+        iter->second.bufferFeatures |= value.bufferFeatures;
+
+        set_formats.insert(value.format);
+        LogMessage(&layer_settings, DEBUG_REPORT_DEBUG_BIT, "Setting \\"%s\\" format features to the Vulkan specification requirements, required by \\"%s\\".\\n",
+            vkFormatToString(value.format).c_str(), value.depends);
+    }
+
+    LogMessage(&layer_settings, DEBUG_REPORT_NOTIFICATION_BIT, "- %u formats not defined by the profiles set to the Vulkan specification requirements.\\n",
+        static_cast<uint32_t>(set_formats.size()));
 }
 '''
 
@@ -2541,6 +2591,7 @@ VkResult JsonLoader::LoadDevice(const char* device_name, PhysicalDeviceData *pdd
     if (result == VK_SUCCESS) {
         // Set the capabilities not defined by the loaded profiles to the Vulkan specification requirements
         SetSpecificationValues(device_name);
+        SetSpecificationFormats();
     }
     return result;
 }
@@ -6061,6 +6112,53 @@ class VulkanProfilesLayerGenerator():
         gen += '    return values;\n'
         gen += '}\n\n'
         gen += SET_SPECIFICATION_VALUES
+        gen += self.generate_specification_formats()
+        return gen
+
+    def generate_specification_formats(self):
+        """Generates the Vulkan specification format requirements the layer uses for the formats the profiles don't define."""
+        vk = self.registry.vk
+        format_names = { field.name for field in vk.enums['VkFormat'].fields }
+        flag_names = { flag.name for flag in vk.bitmasks['VkFormatFeatureFlagBits'].flags }
+        members = ('linearTilingFeatures', 'optimalTilingFeatures', 'bufferFeatures')
+
+        entries = []
+        for version_name, version in sorted(vk.versions.items(), key = lambda item: VK_VERSION(item[0])):
+            # The format features required by a Vulkan version, by condition and format
+            requirements = {}
+            for requirement in getattr(version, 'formatRequirement', None) or []:
+                if requirement.struct != 'VkFormatProperties' or requirement.name not in members:
+                    continue
+                if requirement.format not in format_names or not self.is_specification_depends_supported(requirement.depends):
+                    continue
+                depends = version_name
+                if requirement.depends:
+                    depends += '+(' + requirement.depends + ')'
+                flags = requirements.setdefault((depends, requirement.format), { member: [] for member in members })[requirement.name]
+                flags.extend(flag for flag in requirement.flags if flag in flag_names and flag not in flags)
+
+            for (depends, format_name), format_flags in requirements.items():
+                if not any(format_flags.values()):
+                    continue
+                entries.append('        {{"{0}", {1}, {2}}},\n'.format(depends, format_name,
+                    ', '.join(' | '.join(format_flags[member]) if format_flags[member] else '0' for member in members)))
+
+        gen = '\n'
+        gen += 'struct SpecificationFormat {\n'
+        gen += '    const char *depends;  // Condition of the requirement, with the \'depends\' syntax of the capability blocks\n'
+        gen += '    VkFormat format;\n'
+        gen += '    VkFormatFeatureFlags linearTilingFeatures;\n'
+        gen += '    VkFormatFeatureFlags optimalTilingFeatures;\n'
+        gen += '    VkFormatFeatureFlags bufferFeatures;\n'
+        gen += '};\n\n'
+        gen += '// The format features required by the Vulkan specification, the requirements of a format accumulate\n'
+        gen += 'static const std::vector<SpecificationFormat> &GetSpecificationFormats() {\n'
+        gen += '    static const std::vector<SpecificationFormat> values = {\n'
+        gen += ''.join(entries)
+        gen += '    };\n'
+        gen += '    return values;\n'
+        gen += '}\n\n'
+        gen += SET_SPECIFICATION_FORMATS
         return gen
 
     def generate_add_promoted_extensions(self):

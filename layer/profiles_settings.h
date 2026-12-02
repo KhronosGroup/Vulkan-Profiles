@@ -172,6 +172,30 @@ static std::string GetDefaultPropertyValuesString(DefaultPropertyValues value) {
     return "DEFAULT_PROPERTY_VALUES_DEVICE";
 }
 
+enum DefaultFormatValues {
+    // The formats the profiles don't define are unsupported, the device formats are reported when the profiles define no format
+    DEFAULT_FORMAT_VALUES_UNSUPPORTED = 0,
+    // The format features required by the Vulkan specification for the profile Vulkan version, the other formats the profiles
+    // don't define are unsupported
+    DEFAULT_FORMAT_VALUES_SPECIFICATION
+};
+
+static DefaultFormatValues GetDefaultFormatValues(const std::string &value) {
+    if (value == "DEFAULT_FORMAT_VALUES_SPECIFICATION") {
+        return DEFAULT_FORMAT_VALUES_SPECIFICATION;
+    }
+
+    return DEFAULT_FORMAT_VALUES_UNSUPPORTED;
+}
+
+static std::string GetDefaultFormatValuesString(DefaultFormatValues value) {
+    if (value == DEFAULT_FORMAT_VALUES_SPECIFICATION) {
+        return "DEFAULT_FORMAT_VALUES_SPECIFICATION";
+    }
+
+    return "DEFAULT_FORMAT_VALUES_UNSUPPORTED";
+}
+
 enum UnknownFeatureValues {
     UNKNOWN_FEATURE_VALUES_UNCHANGED = 0,
     UNKNOWN_FEATURE_VALUES_DEVICE
@@ -226,6 +250,7 @@ struct ProfileLayerSettings {
         SimulateCapabilityFlags capabilities{SIMULATE_API_VERSION_BIT | SIMULATE_FEATURES_BIT | SIMULATE_PROPERTIES_BIT};
         DefaultFeatureValues default_feature_values{DEFAULT_FEATURE_VALUES_DEVICE};
         DefaultPropertyValues default_property_values{DEFAULT_PROPERTY_VALUES_DEVICE};
+        DefaultFormatValues default_format_values{DEFAULT_FORMAT_VALUES_UNSUPPORTED};
         UnknownFeatureValues unknown_feature_values{UNKNOWN_FEATURE_VALUES_UNCHANGED};
         std::vector<std::string> exclude_device_extensions;
         std::vector<std::string> exclude_formats;

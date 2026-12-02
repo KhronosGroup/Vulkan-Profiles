@@ -28,8 +28,10 @@ from source.vulkan_object_utils import (
     evaluateFeatureDepends,
     gatherDependentExtensions,
     gatherSatisfiedCoreRequiredFeaturesForVersion,
+    gatherSatisfiedCoreRequiredFormatsForVersion,
     gatherSatisfiedCoreRequiredPropertiesForVersion,
     gatherSatisfiedExtensionRequiredFeatures,
+    gatherSatisfiedExtensionRequiredFormats,
     gatherSatisfiedExtensionRequiredProperties,
     get_member_unsupported_default,
     getMemberByName,
@@ -52,6 +54,7 @@ from source.transform_utils import (
     PullBits,
     canonicalize_capabilities_for_version,
     filter_features_against_context,
+    filter_formats_against_context,
     filter_properties_against_context,
     get_parent_feature_value,
     get_parent_property_value,
@@ -190,7 +193,8 @@ def pull_extension_dependencies_capabilities_block(
     context_extensions: set[str] = None,
     context_features: dict[str, dict[str, bool]] | set[tuple[str, str]] = None,
     context_properties: dict[str, Any] = None,
-    profile_name: str = ""
+    profile_name: str = "",
+    context_formats: dict[str, Any] = None
 ):
     if "extensions" not in json_profiles_capabilities_block:
         return
@@ -288,6 +292,18 @@ def pull_extension_dependencies_capabilities_block(
             if filtered_ext_satisfied_props:
                 properties_dict = json_profiles_capabilities_block.setdefault("properties", {})
                 deep_merge_dict(properties_dict, filtered_ext_satisfied_props)
+
+        ext_satisfied_formats = gatherSatisfiedExtensionRequiredFormats(
+            vk, ext_name, version, profile_enabled_exts, enabled_features
+        )
+        if ext_satisfied_formats:
+            combined_context_formats = {}
+            deep_merge_dict(combined_context_formats, context_formats or {})
+            deep_merge_dict(combined_context_formats, json_profiles_capabilities_block.get("formats", {}))
+            filtered_ext_satisfied_formats = filter_formats_against_context(vk, ext_satisfied_formats, combined_context_formats)
+            if filtered_ext_satisfied_formats:
+                formats_dict = json_profiles_capabilities_block.setdefault("formats", {})
+                deep_merge_dict(formats_dict, filtered_ext_satisfied_formats)
 
 
 def pull_extension_dependencies_profiles_file(
@@ -651,10 +667,11 @@ def pull_required_capabilities_single_profile(
     context_features: dict[str, dict[str, bool]] = {}
     context_properties: dict[str, Any] = {}
     context_extensions: set[str] = set()
+    context_formats: dict[str, Any] = {}
 
     if required_parent_profiles:
         inherited_caps = collect_required_profiles_capabilities_recursive(json_files_dict, required_parent_profiles)
-        update_context_from_capabilities(inherited_caps, context_features, context_properties, context_extensions)
+        update_context_from_capabilities(inherited_caps, context_features, context_properties, context_extensions, context_formats)
 
     explicit_profile_caps = collect_profile_capabilities(json_files_dict, json_file_data, profile_obj)
     explicit_context_properties = {}
@@ -666,6 +683,11 @@ def pull_required_capabilities_single_profile(
     deep_merge_dict(explicit_context_features, context_features)
     if "features" in explicit_profile_caps and isinstance(explicit_profile_caps["features"], dict):
         deep_merge_dict(explicit_context_features, explicit_profile_caps["features"])
+
+    explicit_context_formats = {}
+    deep_merge_dict(explicit_context_formats, context_formats)
+    if "formats" in explicit_profile_caps and isinstance(explicit_profile_caps["formats"], dict):
+        deep_merge_dict(explicit_context_formats, explicit_profile_caps["formats"])
 
     if required_parent_profiles:
         for parent_pname in required_parent_profiles:
@@ -692,6 +714,7 @@ def pull_required_capabilities_single_profile(
 
                 transition_features = {}
                 transition_properties = {}
+                transition_formats = {}
 
                 # The features required by the new Vulkan versions are gathered first, followed by the features of
                 # the required profile Vulkan versions which depend on them, so that the requirements of every
@@ -723,6 +746,15 @@ def pull_required_capabilities_single_profile(
                     if satisfied_prop:
                         deep_merge_dict(transition_properties, satisfied_prop)
 
+                # The format requirements of all the Vulkan versions of the profile, the formats of the required profiles
+                # filter out the ones they already satisfy
+                for ver in required_versions + new_versions:
+                    satisfied_formats = gatherSatisfiedCoreRequiredFormatsForVersion(
+                        vk, ver, api_version, all_exts, all_enabled_features_set
+                    )
+                    if satisfied_formats:
+                        deep_merge_dict(transition_formats, satisfied_formats)
+
                 # The capabilities defined by the profile itself take precedence over the pulled requirements,
                 # unless ignore_subcore is set.
                 own_caps = {}
@@ -736,6 +768,7 @@ def pull_required_capabilities_single_profile(
                 transition_properties = filter_properties_against_context(
                     vk, transition_properties, own_caps.get("properties", {}), ignore_subcore
                 )
+                transition_formats = filter_formats_against_context(vk, transition_formats, own_caps.get("formats", {}))
 
                 # The required profiles target a lower Vulkan version: their capabilities don't override the
                 # requirements of the profile Vulkan version, they only make redundant the requirements they
@@ -747,6 +780,7 @@ def pull_required_capabilities_single_profile(
                 transition_properties = filter_properties_against_context(
                     vk, transition_properties, context_properties, True
                 )
+                transition_formats = filter_formats_against_context(vk, transition_formats, context_formats)
 
                 transition_features, transition_properties = canonicalize_capabilities_for_version(
                     vk, api_version, transition_features, transition_properties
@@ -757,7 +791,7 @@ def pull_required_capabilities_single_profile(
                     explicit_context_features, explicit_context_properties
                 )
 
-                if transition_features or transition_properties:
+                if transition_features or transition_properties or transition_formats:
                     ver_tuple = api_version.as_tuple()
                     transition_block_name = f"{parent_pname}_to_vulkan{ver_tuple[0]}{ver_tuple[1]}"
 
@@ -790,12 +824,15 @@ def pull_required_capabilities_single_profile(
                     if transition_properties:
                         trans_properties = trans_block.setdefault("properties", {})
                         deep_merge_dict(trans_properties, transition_properties)
+                    if transition_formats:
+                        trans_formats = trans_block.setdefault("formats", {})
+                        deep_merge_dict(trans_formats, transition_formats)
 
                     if transition_block_name in profile_caps_list:
                         profile_caps_list.remove(transition_block_name)
                     profile_caps_list.insert(0, transition_block_name)
 
-                    update_context_from_capabilities(trans_block, context_features, context_properties, context_extensions)
+                    update_context_from_capabilities(trans_block, context_features, context_properties, context_extensions, context_formats)
 
         # Populate the defaults of the structures defined by the profile capability blocks, as done for the
         # primary capability block of profiles without required profiles. Otherwise a structure gets its
@@ -841,6 +878,7 @@ def pull_required_capabilities_single_profile(
 
             core_satisfied_features = {}
             core_satisfied_properties = {}
+            core_satisfied_formats = {}
             for ver in VK_VERSION.versions():
                 if ver <= api_version:
                     satisfied_feat, _ = gatherSatisfiedCoreRequiredFeaturesForVersion(
@@ -860,12 +898,19 @@ def pull_required_capabilities_single_profile(
                     if satisfied_prop:
                         deep_merge_dict(core_satisfied_properties, satisfied_prop)
 
+                    satisfied_formats = gatherSatisfiedCoreRequiredFormatsForVersion(
+                        vk, ver, api_version, profile_enabled_exts, all_enabled_features_set
+                    )
+                    if satisfied_formats:
+                        deep_merge_dict(core_satisfied_formats, satisfied_formats)
+
             core_satisfied_features = filter_features_against_context(
                 vk, core_satisfied_features, explicit_context_features, ignore_subcore
             )
             core_satisfied_properties = filter_properties_against_context(
                 vk, core_satisfied_properties, explicit_context_properties, ignore_subcore
             )
+            core_satisfied_formats = filter_formats_against_context(vk, core_satisfied_formats, explicit_context_formats)
 
             core_satisfied_features, core_satisfied_properties = canonicalize_capabilities_for_version(
                 vk, api_version, core_satisfied_features, core_satisfied_properties
@@ -878,6 +923,10 @@ def pull_required_capabilities_single_profile(
             if core_satisfied_properties:
                 block_properties = primary_block.setdefault("properties", {})
                 deep_merge_dict(block_properties, core_satisfied_properties)
+
+            if core_satisfied_formats:
+                block_formats = primary_block.setdefault("formats", {})
+                deep_merge_dict(block_formats, core_satisfied_formats)
 
             if "features" in primary_block or "properties" in primary_block:
                 p_feat, p_prop = canonicalize_capabilities_for_version(

@@ -32,6 +32,7 @@ from source.vulkan_object_utils import (
     getStructCoreVersion,
     getStructDefiningExtensions,
     evaluateFeatureDepends,
+    gatherSatisfiedCoreRequiredFormatsForVersion,
     gatherSatisfiedCoreRequiredPropertiesForVersion,
     VK_VERSION
 )
@@ -47,7 +48,7 @@ from source.profiles_json_utils import (
     strip_dict_duplication
 )
 from source.transform_pull_required_capabilities import canonicalize_depends, get_depends_block_suffix
-from source.transform_utils import get_parent_property_value
+from source.transform_utils import get_context_format_flags, get_format_flag_converter, get_parent_property_value
 
 
 # Format features structures combined by their feature flags lists, the other VkFormatProperties2 pNext chain
@@ -155,6 +156,9 @@ class VulkanProfilesCombineGenerator:
         # The Vulkan core property requirements of the combined profile, used for the properties whose values
         # mismatch, see get_mismatch_value(). None when combining without them, e.g. for a difference.
         self.core_minimums = None
+        # The Vulkan core format requirements of the combined profile, used for the format features the combined
+        # profile would lose, see add_core_format_minimums()
+        self.core_format_minimums = None
 
     def is_enum_type(self, type_name: str) -> bool:
         if not type_name:
@@ -220,7 +224,7 @@ class VulkanProfilesCombineGenerator:
 
         capabilities_key = profile_config.name + "_block"
 
-        self.core_minimums = self.get_core_minimums(
+        self.core_minimums, self.core_format_minimums = self.get_core_minimums(
             profile_config.input_jsons,
             profile_config.input_profile_names,
             profile_config.api_version
@@ -244,6 +248,7 @@ class VulkanProfilesCombineGenerator:
                 profile_dict['capabilities'].append(block_name)
         finally:
             self.core_minimums = None
+            self.core_format_minimums = None
 
         if isinstance(profile_file, dict):
             profile_file.setdefault("capabilities", {})[capabilities_key] = combined_caps
@@ -255,9 +260,9 @@ class VulkanProfilesCombineGenerator:
                 profile_file.add_capabilities(block_name, block)
             profile_file.add_profile(profile_config.name, profile_dict)
 
-    def get_core_minimums(self, jsons, profile_names, api_version) -> dict:
+    def get_core_minimums(self, jsons, profile_names, api_version) -> tuple[dict, dict]:
         """
-        Returns the Vulkan core property requirements of the combined profile for api_version: the requirements of
+        Returns the Vulkan core property and format requirements of the combined profile for api_version: the requirements of
         every Vulkan version up to api_version satisfied by the features and extensions of the unconditional capability
         blocks the combined profile requires, those of every profile for an intersection, of any profile for a union.
         The values of the devices not supporting a capability (e.g. a maxTessellationGenerationLevel of 0 without
@@ -286,13 +291,66 @@ class VulkanProfilesCombineGenerator:
         enabled_features = combine_sets(*profiles_features) if profiles_features else set()
 
         core_minimums = {}
+        core_format_minimums = {}
         for ver in VK_VERSION.versions():
             if ver > version:
                 continue
             deep_merge_dict(core_minimums, gatherSatisfiedCoreRequiredPropertiesForVersion(
                 self.vk, ver, version, enabled_exts, enabled_features, ignore_unsupported=True
             ))
-        return core_minimums
+            deep_merge_dict(core_format_minimums, gatherSatisfiedCoreRequiredFormatsForVersion(
+                self.vk, ver, version, enabled_exts, enabled_features
+            ))
+        return core_minimums, core_format_minimums
+
+    def add_core_format_minimums(self, combined_formats, profiles_formats):
+        """
+        Adds to the combined formats the Vulkan core required format features an intersection removed, e.g. when a
+        profile doesn't define a format or defines fewer of its features. Only the formats and the format features
+        members defined by a profile are considered, as for the properties, a profile defining fewer features than
+        the Vulkan core requirement limits the added features to the features it defines.
+        """
+        if not self.core_format_minimums:
+            return
+
+        converter = get_format_flag_converter(self.vk)
+        for fmt_name, structs in self.core_format_minimums.items():
+            for members in structs.values():
+                for member_name, core_flags in members.items():
+                    defined_flags = [
+                        flags for flags in (
+                            get_context_format_flags(self.vk, profile_formats, fmt_name, member_name)
+                            for profile_formats in profiles_formats
+                        ) if flags is not None
+                    ]
+                    if not defined_flags:
+                        continue
+                    required_flags = [flag for flag in core_flags if all(flag in flags for flags in defined_flags)]
+                    if not required_flags:
+                        continue
+
+                    combined_format = combined_formats.setdefault(
+                        fmt_name, {prop_struct_name: {} for prop_struct_name in FORMAT_FEATURES_COMBINED_STRUCTS}
+                    )
+                    combined_flags = get_context_format_flags(self.vk, combined_formats, fmt_name, member_name) or []
+                    missing_flags = [flag for flag in required_flags if flag not in combined_flags]
+                    if not missing_flags:
+                        continue
+                    logging.info(f"Adding the Vulkan core required '{fmt_name}' '{member_name}' {missing_flags} to the {self.mode}")
+
+                    struct_names = [
+                        struct_name for struct_name in FORMAT_FEATURES_COMBINED_STRUCTS
+                        if member_name in combined_format.get(struct_name, {})
+                    ] or ['VkFormatProperties']
+                    for struct_name in struct_names:
+                        if struct_name == 'VkFormatProperties3':
+                            struct_flags = converter.to_flag64_list(missing_flags)
+                        elif struct_name == 'VkFormatProperties3KHR':
+                            struct_flags = converter.to_flag4khr_list(missing_flags)
+                        else:
+                            struct_flags = missing_flags
+                        member_flags = combined_format.setdefault(struct_name, {}).setdefault(member_name, [])
+                        member_flags.extend(flag for flag in struct_flags if flag not in member_flags)
 
     def get_least_capable_value(self, xmlmember, val1, val2):
         """Returns the least capable of two values of a 'min' or 'max' member, element by element, or None when it can't be determined."""
@@ -452,6 +510,7 @@ class VulkanProfilesCombineGenerator:
         combined_features = dict()
         combined_properties = dict()
         combined_formats = dict()
+        profiles_formats = list()
         combined_qfp = list()
         combined_video_profiles = list()
 
@@ -508,6 +567,8 @@ class VulkanProfilesCombineGenerator:
                 if 'videoProfiles' in cap:
                     for vp in cap['videoProfiles']:
                         profile_cap['videoProfiles'].append(vp)
+
+            profiles_formats.append(profile_cap['formats'])
 
             if self.mode == 'intersection' and not self.first:
                 if profile_cap['features']:
@@ -643,6 +704,8 @@ class VulkanProfilesCombineGenerator:
                 elif self.mode == 'union':
                     for video_profile in profile_cap['videoProfiles']:
                         combined_video_profiles.append(video_profile)
+
+        self.add_core_format_minimums(combined_formats, profiles_formats)
 
         capabilities = dict()
         if combined_extensions:

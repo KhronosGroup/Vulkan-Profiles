@@ -258,7 +258,29 @@
                         {
                             "key": "SIMULATE_FORMATS_BIT",
                             "label": "Formats",
-                            "description": "The Vulkan device will report the formats from the selected Profile."
+                            "description": "The Vulkan device will report the formats from the selected Profile.",
+                            "settings": [
+                                {
+                                    "key": "default_format_values",
+                                    "label": "Unspecified Formats",
+                                    "description": "Format values when not specified in the select Vulkan profiles.",
+                                    "status": "STABLE",
+                                    "type": "ENUM",
+                                    "default": "DEFAULT_FORMAT_VALUES_UNSUPPORTED",
+                                    "flags": [
+                                        {
+                                            "key": "DEFAULT_FORMAT_VALUES_UNSUPPORTED",
+                                            "label": "Unsupported",
+                                            "description": "When a format is not mentioned in the select Vulkan profiles, report it as unsupported. When the select Vulkan profiles don't mention any format, report the physical device formats."
+                                        },
+                                        {
+                                            "key": "DEFAULT_FORMAT_VALUES_SPECIFICATION",
+                                            "label": "Use Vulkan Specification Requirements",
+                                            "description": "When a format is not mentioned in the select Vulkan profiles, report the format features required by the Vulkan specification for the profile Vulkan version, and report the formats without required features as unsupported."
+                                        }
+                                    ]
+                                }
+                            ]
                         },
                         {
                             "key": "SIMULATE_VIDEO_CAPABILITIES_BIT",

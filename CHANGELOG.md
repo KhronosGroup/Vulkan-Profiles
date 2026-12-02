@@ -39,6 +39,8 @@
   - `mismatching-aliases`: set the properties whose value differs between aliased structures to their least capable value, and with `mismatching-aliases-extra` the `exact` boolean properties to `false`
   - `unsupported-feature-properties`: set the properties of the unsupported features to their value for the devices not supporting the feature
 - Set the Profiles layer features and properties the profiles don't define to the Vulkan specification requirements with the `DEFAULT_FEATURE_VALUES_SPECIFICATION` value of the `default_feature_values` setting and the new `default_property_values` setting
+- Set the Profiles layer formats the profiles don't define to the Vulkan specification requirements with the new `default_format_values` setting
+- Add the Vulkan core format requirements to the `vkprofiles` VulkanObject, pulled by `transform --pull requirements`, stripped by `transform --strip depends`, checked by `validate --analyse subcore` and kept by the `combine` intersections
 
 ### Improvements:
 - Generate `PROFILES_CORE.md`, the documentation of the `VP_LUNARG_minimum_requirements_1_x` profiles of the Vulkan core specification requirements

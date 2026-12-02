@@ -41,17 +41,23 @@ from source.vulkan_object_version import VK_VERSION, get_bundle_structure_core_v
 from source.vulkan_object_expression_parsing import collectExtensions, evalExpression
 try:
     from source.vulkan_object_data import (
+        DEFAULT_CORE_FORMAT_REQUIREMENTS,
         DEFAULT_CORE_PROPERTY_REQUIREMENTS,
+        DEFAULT_EXTENSION_FORMAT_REQUIREMENTS,
         DEFAULT_EXTENSION_PROPERTY_REQUIREMENTS,
         INCONSISTENTLY_REPORTED_CORE_FLAGS,
+        FormatRequirement,
         PropertyRequirement,
         VK_XML_PROPERTY_LIMIT_TYPE_WORKAROUNDS
     )
 except ImportError:
     from vulkan_object_data import (
+        DEFAULT_CORE_FORMAT_REQUIREMENTS,
         DEFAULT_CORE_PROPERTY_REQUIREMENTS,
+        DEFAULT_EXTENSION_FORMAT_REQUIREMENTS,
         DEFAULT_EXTENSION_PROPERTY_REQUIREMENTS,
         INCONSISTENTLY_REPORTED_CORE_FLAGS,
+        FormatRequirement,
         PropertyRequirement,
         VK_XML_PROPERTY_LIMIT_TYPE_WORKAROUNDS
     )
@@ -149,6 +155,36 @@ def _bakeDefaultPropertiesIfMissing(vk: VulkanObject):
                 for dp in default_props:
                     if (dp.struct, dp.name) not in existing_req_names:
                         ext_obj.propertyRequirement.append(dp)
+
+
+def _bakeDefaultFormatsIfMissing(vk: VulkanObject):
+    """Bakes the core and extension format requirements into the formatRequirement of the vk versions and extensions."""
+    for ver_name, default_formats in DEFAULT_CORE_FORMAT_REQUIREMENTS.items():
+        ver_obj = vk.versions.get(ver_name)
+        if ver_obj is None:
+            continue
+        if getattr(ver_obj, 'formatRequirement', None) is None:
+            ver_obj.formatRequirement = []
+        existing_req_names = { (req.format, req.struct, req.name) for req in ver_obj.formatRequirement }
+        for req in default_formats:
+            if (req.format, req.struct, req.name) not in existing_req_names:
+                ver_obj.formatRequirement.append(req)
+
+    for ext_obj in vk.extensions.values():
+        if getattr(ext_obj, 'formatRequirement', None) is None:
+            ext_obj.formatRequirement = []
+    for ext_name, default_formats in DEFAULT_EXTENSION_FORMAT_REQUIREMENTS.items():
+        ext_obj = vk.extensions.get(ext_name)
+        if ext_obj is None:
+            continue
+        existing_req_names = { (req.format, req.struct, req.name) for req in ext_obj.formatRequirement }
+        for req in default_formats:
+            if (req.format, req.struct, req.name) not in existing_req_names:
+                ext_obj.formatRequirement.append(req)
+
+    for ver_obj in vk.versions.values():
+        if getattr(ver_obj, 'formatRequirement', None) is None:
+            ver_obj.formatRequirement = []
 
 
 def _checkMissingPropertyRequirements(vk: VulkanObject) -> list[str]:
@@ -279,6 +315,7 @@ def initVulkanObject(target_api: str = 'vulkan', alternative_xml: str = None, vi
         
         _bakeDefaultVersionsIfMissing(vk)
         _bakeDefaultPropertiesIfMissing(vk)
+        _bakeDefaultFormatsIfMissing(vk)
         _checkMissingPropertyRequirements(vk)
 
         return vk
@@ -1255,6 +1292,56 @@ def gatherSatisfiedCoreRequiredPropertiesForVersion(
                     struct_dict[req.name] = parsed_val
 
     return satisfied_properties
+
+
+def _gatherSatisfiedFormatRequirements(
+    vk: VulkanObject,
+    requirements: list,
+    api_version: VK_VERSION,
+    enabled_exts: set[str],
+    enabled_features: set[tuple[str, str]]
+) -> dict[str, Any]:
+    """Returns the format requirements whose 'depends' condition is satisfied, as the 'formats' element of a profile."""
+    satisfied_formats: dict[str, Any] = {}
+    for req in requirements or []:
+        if not evaluateFeatureDepends(vk, req.depends, api_version, enabled_exts, enabled_features):
+            continue
+        members = satisfied_formats.setdefault(req.format, {}).setdefault(req.struct, {})
+        flags = members.setdefault(req.name, [])
+        for flag in req.flags:
+            if flag not in flags:
+                flags.append(flag)
+    return satisfied_formats
+
+
+def gatherSatisfiedCoreRequiredFormatsForVersion(
+    vk: VulkanObject,
+    exact_ver: VK_VERSION,
+    api_version: VK_VERSION,
+    enabled_exts: set[str],
+    enabled_features: set[tuple[str, str]]
+) -> dict[str, Any]:
+    """Returns the format features the Vulkan version exact_ver requires, for a device of api_version."""
+    if exact_ver == VK_VERSION.NONE or api_version == VK_VERSION.NONE or exact_ver > api_version:
+        return {}
+    ver_obj = vk.versions.get(exact_ver.value)
+    if not ver_obj:
+        return {}
+    return _gatherSatisfiedFormatRequirements(vk, getattr(ver_obj, 'formatRequirement', None), api_version, enabled_exts, enabled_features)
+
+
+def gatherSatisfiedExtensionRequiredFormats(
+    vk: VulkanObject,
+    ext_name: str,
+    api_version: VK_VERSION,
+    enabled_exts: set[str],
+    enabled_features: set[tuple[str, str]]
+) -> dict[str, Any]:
+    """Returns the format features the extension ext_name requires."""
+    ext_obj = vk.extensions.get(ext_name)
+    if not ext_obj:
+        return {}
+    return _gatherSatisfiedFormatRequirements(vk, getattr(ext_obj, 'formatRequirement', None), api_version, enabled_exts, enabled_features)
 
 
 def gatherSatisfiedExtensionRequiredProperties(

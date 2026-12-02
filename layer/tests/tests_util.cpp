@@ -169,3 +169,17 @@ TEST(TestsUtil, DefaultPropertyValues) {
 
     EXPECT_EQ(DEFAULT_PROPERTY_VALUES_DEVICE, GetDefaultPropertyValues("POUET"));
 }
+
+TEST(TestsUtil, DefaultFormatValues) {
+    std::string string_value_unsupported = GetDefaultFormatValuesString(DEFAULT_FORMAT_VALUES_UNSUPPORTED);
+    EXPECT_STREQ("DEFAULT_FORMAT_VALUES_UNSUPPORTED", string_value_unsupported.c_str());
+
+    EXPECT_EQ(DEFAULT_FORMAT_VALUES_UNSUPPORTED, GetDefaultFormatValues("DEFAULT_FORMAT_VALUES_UNSUPPORTED"));
+
+    std::string string_value_specification = GetDefaultFormatValuesString(DEFAULT_FORMAT_VALUES_SPECIFICATION);
+    EXPECT_STREQ("DEFAULT_FORMAT_VALUES_SPECIFICATION", string_value_specification.c_str());
+
+    EXPECT_EQ(DEFAULT_FORMAT_VALUES_SPECIFICATION, GetDefaultFormatValues("DEFAULT_FORMAT_VALUES_SPECIFICATION"));
+
+    EXPECT_EQ(DEFAULT_FORMAT_VALUES_UNSUPPORTED, GetDefaultFormatValues("POUET"));
+}

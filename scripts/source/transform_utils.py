@@ -468,11 +468,76 @@ def filter_properties_against_context(
     return filtered_properties
 
 
+def get_format_flag_converter(vk: VulkanObject):
+    """Returns the FormatFeatureFlagConverter of a VulkanObject, built once."""
+    from source.format_flag_converter import FormatFeatureFlagConverter
+
+    converter = getattr(vk, '_format_flag_converter', None)
+    if converter is None:
+        converter = FormatFeatureFlagConverter(vk)
+        vk._format_flag_converter = converter
+    return converter
+
+
+def get_context_format_flags(vk: VulkanObject, context_formats: dict, format_name: str, member_name: str) -> list[str] | None:
+    """
+    Returns the VkFormatFeatureFlags of a format member defined by the context formats, None when the context
+    doesn't define the member. The VkFormatProperties3 flags are converted to their VkFormatFeatureFlags equivalent.
+    """
+    format_structs = context_formats.get(format_name)
+    if not isinstance(format_structs, dict):
+        return None
+
+    flags = None
+    for struct_name, members in format_structs.items():
+        if not isinstance(members, dict) or member_name not in members or not isinstance(members[member_name], list):
+            continue
+        struct_flags = members[member_name]
+        if struct_name.startswith('VkFormatProperties3'):
+            struct_flags = get_format_flag_converter(vk).to_flag32_list(struct_flags)
+        elif struct_name != 'VkFormatProperties':
+            continue
+        flags = (flags or []) + [flag for flag in struct_flags if flag not in (flags or [])]
+    return flags
+
+
+def filter_formats_against_context(
+    vk: VulkanObject,
+    formats_dict: dict[str, Any],
+    context_formats: dict[str, Any]
+) -> dict[str, Any]:
+    """
+    Filters candidate format requirements against accumulated context formats.
+    As the flags properties, a format requirement is combined with the context value rather than overridden by it:
+    it is kept unless the context value already includes all its flags, whether the context defines them with
+    VkFormatProperties or VkFormatProperties3. When a member of a format structure is kept, all the members of
+    the structure are kept, so the pulled format requirements are complete, e.g. for 'aliases' to derive the
+    VkFormatProperties3 requirements.
+    """
+    filtered_formats = {}
+    for format_name, structs in formats_dict.items():
+        if not isinstance(structs, dict):
+            continue
+        new_structs = {}
+        for struct_name, members in structs.items():
+            if not isinstance(members, dict):
+                continue
+            for member_name, flags in members.items():
+                ctx_flags = get_context_format_flags(vk, context_formats, format_name, member_name)
+                if ctx_flags is None or not all(flag in ctx_flags for flag in flags):
+                    new_structs[struct_name] = members
+                    break
+        if new_structs:
+            filtered_formats[format_name] = new_structs
+    return filtered_formats
+
+
 def update_context_from_capabilities(
     caps_dict: dict,
     context_features: dict[str, dict[str, bool]] | set[tuple[str, str]],
     context_properties: dict[str, Any],
-    context_extensions: set[str]
+    context_extensions: set[str],
+    context_formats: dict[str, Any] | None = None
 ):
     """
     Updates accumulated capabilities context with entries from caps_dict.
@@ -497,3 +562,6 @@ def update_context_from_capabilities(
 
     if "properties" in caps_dict and isinstance(caps_dict["properties"], dict):
         deep_merge_dict(context_properties, caps_dict["properties"])
+
+    if context_formats is not None and "formats" in caps_dict and isinstance(caps_dict["formats"], dict):
+        deep_merge_dict(context_formats, caps_dict["formats"])
