@@ -948,6 +948,42 @@ TEST_F(TestsMechanism, default_values_device) {
     inst_builder.reset();
 }
 
+TEST_F(TestsMechanism, instance_extension_ignored) {
+    TEST_DESCRIPTION("Test that the instance extensions of a profile are not reported as device extensions and don't fail the profile");
+
+    profiles_test::VulkanInstanceBuilder inst_builder;
+
+    // The profile only requires VK_KHR_get_physical_device_properties2, an instance extension
+    const char* profile_file_data = JSON_TEST_FILES_PATH "VP_LUNARG_test_instance_extensions.json";
+    const char* profile_name_data = "VP_LUNARG_test_instance_extensions";
+    const std::vector<const char*> simulate_capabilities = {"SIMULATE_EXTENSIONS_BIT"};
+    VkBool32 debug_fail_on_error = VK_TRUE;
+
+    const std::vector<VkLayerSettingEXT> settings = {
+        {kLayerName, kLayerSettingsProfileFile, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_file_data},
+        {kLayerName, kLayerSettingsProfileName, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_name_data},
+        {kLayerName, kLayerSettingsSimulateCapabilities, VK_LAYER_SETTING_TYPE_STRING_EXT,
+         static_cast<uint32_t>(simulate_capabilities.size()), &simulate_capabilities[0]},
+        {kLayerName, kLayerSettingsDebugFailOnError, VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &debug_fail_on_error}};
+
+    ASSERT_EQ(inst_builder.init(settings), VK_SUCCESS);
+
+    // The instance extension doesn't fail loading the profile
+    VkPhysicalDevice gpu = VK_NULL_HANDLE;
+    ASSERT_EQ(inst_builder.getPhysicalDevice(profiles_test::MODE_PROFILE, &gpu), VK_SUCCESS);
+
+    uint32_t extension_count = 0;
+    ASSERT_EQ(vkEnumerateDeviceExtensionProperties(gpu, nullptr, &extension_count, nullptr), VK_SUCCESS);
+    std::vector<VkExtensionProperties> extensions(extension_count);
+    ASSERT_EQ(vkEnumerateDeviceExtensionProperties(gpu, nullptr, &extension_count, extensions.data()), VK_SUCCESS);
+
+    for (const auto& extension : extensions) {
+        EXPECT_STRNE(extension.extensionName, VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME);
+    }
+
+    inst_builder.reset();
+}
+
 TEST_F(TestsMechanism, debug_utils_instance_messenger) {
     TEST_DESCRIPTION("Test that the messenger of VkInstanceCreateInfo::pNext reports the messages of vkCreateInstance and vkDestroyInstance only");
 

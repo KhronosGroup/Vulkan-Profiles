@@ -58,6 +58,7 @@
 - Fix `vkprofiles min-api-version evaluate` missing schemas when the Khronos-Schemas `vulkan` directory has more than 1,000 files: the schemas are listed with the GitHub Git Trees API and only the newest schema revision of each Vulkan header version is downloaded
 - Fix the Profiles layer not synchronizing the core `VkPhysicalDeviceProtectedMemoryFeatures` and `VkPhysicalDeviceShaderDrawParametersFeatures` with `VkPhysicalDeviceVulkan11Features`, like the structures promoted from an extension
 - Fix `vkprofiles doc` skipping the profiles with alternative capability blocks, such as `VP_KHR_roadmap_2024`, `VP_KHR_roadmap_2026` and `VP_ANDROID_vulkan_profile_2025`: their alternative capability blocks are listed in an "Alternative Requirements" section
+- Fix the Profiles layer reporting the instance extensions of a profile as device extensions and failing to load the profile with `debug_fail_on_error`: the instance extensions are ignored with a warning, as the layer can't override them
 
 ### Profiles:
 - Add VP_ANDROID_18_requirements profile
