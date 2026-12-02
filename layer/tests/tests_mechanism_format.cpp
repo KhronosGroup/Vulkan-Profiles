@@ -341,3 +341,94 @@ TEST_F(TestsMechanismFormat, TestFormatPropertiesPNextChainStructures) {
     EXPECT_EQ(other_tensor_format_properties.optimalTilingTensorFeatures, 0u);
     EXPECT_EQ(other_tensor_format_properties.linearTilingTensorFeatures, 0u);
 }
+
+static void GetDefaultFormatValuesTestProperties(DefaultFormatValues default_format_values, VkFormat format, VkFormatProperties *format_properties,
+                                                 VkFormatProperties3 *format_properties_3, bool *profile_supported) {
+    profiles_test::VulkanInstanceBuilder inst_builder;
+
+    const char* profile_file_data = JSON_TEST_FILES_PATH "VP_LUNARG_test_baseline_formats.json";
+    const char* profile_name_data = "VP_LUNARG_test_formats";
+    const std::vector<const char*> simulate_capabilities = {"SIMULATE_API_VERSION_BIT", "SIMULATE_FORMATS_BIT"};
+    const std::string default_format_values_string = GetDefaultFormatValuesString(default_format_values);
+    const char* default_format_values_data = default_format_values_string.c_str();
+
+    std::vector<VkLayerSettingEXT> settings = {
+        {kLayerName, kLayerSettingsProfileFile, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_file_data},
+        {kLayerName, kLayerSettingsProfileName, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_name_data},
+        {kLayerName, kLayerSettingsSimulateCapabilities, VK_LAYER_SETTING_TYPE_STRING_EXT,
+         static_cast<uint32_t>(simulate_capabilities.size()), &simulate_capabilities[0]},
+        {kLayerName, kLayerSettingsDefaultFormatValues, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &default_format_values_data}};
+
+    ASSERT_EQ(inst_builder.init(settings), VK_SUCCESS);
+
+    VkPhysicalDevice gpu = VK_NULL_HANDLE;
+    *profile_supported = inst_builder.getPhysicalDevice(profiles_test::MODE_PROFILE, &gpu) == VK_SUCCESS;
+    if (*profile_supported) {
+        vkGetPhysicalDeviceFormatProperties(gpu, format, format_properties);
+
+        *format_properties_3 = VkFormatProperties3{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3};
+        VkFormatProperties2 format_properties_2{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2, format_properties_3};
+        vkGetPhysicalDeviceFormatProperties2(gpu, format, &format_properties_2);
+    }
+
+    inst_builder.reset();
+}
+
+TEST_F(TestsMechanismFormat, TestDefaultFormatValuesSpecification) {
+    TEST_DESCRIPTION("Test that the formats not defined by the profile report the Vulkan specification requirements");
+
+    bool profile_supported = false;
+    VkFormatProperties format_properties{};
+    VkFormatProperties3 format_properties_3{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3};
+
+    // A format defined by the profile keeps the profile values
+    GetDefaultFormatValuesTestProperties(DEFAULT_FORMAT_VALUES_SPECIFICATION, VK_FORMAT_R8G8B8A8_UNORM, &format_properties,
+                                         &format_properties_3, &profile_supported);
+    if (!profile_supported) {
+        printf("Profile not supported on device, skipping test.\n");
+        return;
+    }
+    EXPECT_EQ(format_properties.linearTilingFeatures, static_cast<VkFormatFeatureFlags>(VK_FORMAT_FEATURE_TRANSFER_SRC_BIT));
+    EXPECT_EQ(format_properties.optimalTilingFeatures,
+              static_cast<VkFormatFeatureFlags>(VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+                                                VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT));
+    EXPECT_EQ(format_properties.bufferFeatures, static_cast<VkFormatFeatureFlags>(VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT));
+
+    // A format required by the Vulkan specification and not defined by the profile reports the required features
+    const VkFormatFeatureFlags required_optimal_tiling_features =
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT | VK_FORMAT_FEATURE_STORAGE_IMAGE_ATOMIC_BIT |
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT;
+    const VkFormatFeatureFlags required_buffer_features =
+        VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT | VK_FORMAT_FEATURE_STORAGE_TEXEL_BUFFER_BIT | VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT;
+    GetDefaultFormatValuesTestProperties(DEFAULT_FORMAT_VALUES_SPECIFICATION, VK_FORMAT_R32_UINT, &format_properties,
+                                         &format_properties_3, &profile_supported);
+    EXPECT_EQ(format_properties.optimalTilingFeatures & required_optimal_tiling_features, required_optimal_tiling_features);
+    EXPECT_EQ(format_properties.bufferFeatures & required_buffer_features, required_buffer_features);
+    EXPECT_EQ(static_cast<VkFormatFeatureFlags>(format_properties_3.optimalTilingFeatures) & required_optimal_tiling_features,
+              required_optimal_tiling_features);
+
+    // A format the Vulkan specification doesn't require and not defined by the profile is unsupported
+    GetDefaultFormatValuesTestProperties(DEFAULT_FORMAT_VALUES_SPECIFICATION, VK_FORMAT_R64G64B64A64_SFLOAT, &format_properties,
+                                         &format_properties_3, &profile_supported);
+    EXPECT_EQ(format_properties.linearTilingFeatures, 0u);
+    EXPECT_EQ(format_properties.optimalTilingFeatures, 0u);
+    EXPECT_EQ(format_properties.bufferFeatures, 0u);
+}
+
+TEST_F(TestsMechanismFormat, TestDefaultFormatValuesUnsupported) {
+    TEST_DESCRIPTION("Test that the formats not defined by the profile are unsupported by default");
+
+    bool profile_supported = false;
+    VkFormatProperties format_properties{};
+    VkFormatProperties3 format_properties_3{VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_3};
+
+    GetDefaultFormatValuesTestProperties(DEFAULT_FORMAT_VALUES_UNSUPPORTED, VK_FORMAT_R32_UINT, &format_properties,
+                                         &format_properties_3, &profile_supported);
+    if (!profile_supported) {
+        printf("Profile not supported on device, skipping test.\n");
+        return;
+    }
+    EXPECT_EQ(format_properties.linearTilingFeatures, 0u);
+    EXPECT_EQ(format_properties.optimalTilingFeatures, 0u);
+    EXPECT_EQ(format_properties.bufferFeatures, 0u);
+}

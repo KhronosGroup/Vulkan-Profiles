@@ -115,6 +115,10 @@ With `DEFAULT_FEATURE_VALUES_SPECIFICATION` and `DEFAULT_PROPERTY_VALUES_SPECIFI
 The other features are reported unsupported, and the properties without a required value, e.g. `deviceID` or `timestampPeriod`, keep the actual device values.
 These requirements are generated from the Vulkan specification data of the `vkprofiles` tool.
 
+With the `SIMULATE_FORMATS_BIT` capability, the `default_format_values` setting selects the format features of the formats the loaded profiles don't define.
+By default, with `DEFAULT_FORMAT_VALUES_UNSUPPORTED`, these formats are reported unsupported, and the actual device formats are reported when the loaded profiles define no format.
+With `DEFAULT_FORMAT_VALUES_SPECIFICATION`, the *Profiles layer* reports the format features required by the Vulkan specification for the simulated API version, and the other formats unsupported.
+
 ## Layer Options
 
 The options for this layer are specified in `VkLayer_khronos_profiles.json`. The option details are in [profiles_layer.html](https://vulkan.lunarg.com/doc/sdk/latest/windows/profiles_layer.html).

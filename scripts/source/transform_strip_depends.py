@@ -74,6 +74,24 @@ def get_unsatisfied_requirements(
             elif '!' not in req.depends and not is_satisfied(req.depends):
                 dependent_capabilities.add(('properties', key))
 
+    # The format feature flags only required depending on a condition the profile doesn't satisfy, as
+    # ('formats', (format, member, flag)). A flag also required unconditionally or by a satisfied condition is kept.
+    satisfied_format_flags: set[tuple[str, str, str]] = set()
+    unsatisfied_format_flags: set[tuple[str, str, str]] = set()
+    for ver in VK_VERSION.versions():
+        ver_obj = vk.versions.get(ver.value)
+        if ver > api_version or not ver_obj:
+            continue
+        for req in getattr(ver_obj, 'formatRequirement', []) or []:
+            if req.struct != 'VkFormatProperties':
+                continue
+            if not req.depends or is_satisfied(req.depends):
+                satisfied_format_flags.update((req.format, req.name, flag) for flag in req.flags)
+            elif '!' not in req.depends:
+                unsatisfied_format_flags.update((req.format, req.name, flag) for flag in req.flags)
+    for format_flag in unsatisfied_format_flags - satisfied_format_flags:
+        dependent_capabilities.add(('formats', format_flag))
+
     return dependent_capabilities, unsatisfied_values
 
 
@@ -132,6 +150,26 @@ def strip_dependent_capabilities_block(
             del properties[struct_name]
     if "properties" in block and not properties:
         del block["properties"]
+
+    # The format feature flags only required depending on an unsatisfied condition are removed, from VkFormatProperties
+    # and from VkFormatProperties3 with their VkFormatFeatureFlags2 equivalent
+    dependent_format_flags = { key for category, key in dependent_capabilities if category == 'formats' }
+    if dependent_format_flags:
+        from source.transform_utils import get_format_flag_converter
+        converter = get_format_flag_converter(vk)
+        for format_name, structs in block.get("formats", {}).items():
+            if not isinstance(structs, dict):
+                continue
+            for struct_name, members in structs.items():
+                if not isinstance(members, dict) or not (struct_name == 'VkFormatProperties' or struct_name.startswith('VkFormatProperties3')):
+                    continue
+                for member_name, flags in members.items():
+                    if not isinstance(flags, list):
+                        continue
+                    def flag32(flag: str) -> str:
+                        converted = converter.to_flag32_list([flag]) if struct_name != 'VkFormatProperties' else [flag]
+                        return converted[0] if converted else flag
+                    members[member_name] = [flag for flag in flags if (format_name, member_name, flag32(flag)) not in dependent_format_flags]
 
 
 def strip_dependent_capabilities_single_profile(vk: VulkanObject, json_files_dict: dict, json_file_data: dict, profile_obj: dict) -> set[str]:

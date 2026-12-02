@@ -352,6 +352,7 @@ void InitProfilesLayerSettings(const VkInstanceCreateInfo *pCreateInfo, const Vk
                                               kLayerSettingsExcludeFormats,
                                               kLayerSettingsDefaultFeatureValues,
                                               kLayerSettingsDefaultPropertyValues,
+                                              kLayerSettingsDefaultFormatValues,
                                               kLayerSettingsUnknownFeatureValues};
         uint32_t setting_name_count = static_cast<uint32_t>(std::size(setting_names));
 
@@ -419,6 +420,12 @@ void InitProfilesLayerSettings(const VkInstanceCreateInfo *pCreateInfo, const Vk
             std::string value;
             vkuGetLayerSettingValue(layerSettingSet, kLayerSettingsDefaultPropertyValues, value);
             layer_settings->simulate.default_property_values = GetDefaultPropertyValues(ToUpper(value));
+        }
+
+        if (vkuHasLayerSetting(layerSettingSet, kLayerSettingsDefaultFormatValues)) {
+            std::string value;
+            vkuGetLayerSettingValue(layerSettingSet, kLayerSettingsDefaultFormatValues, value);
+            layer_settings->simulate.default_format_values = GetDefaultFormatValues(ToUpper(value));
         }
     }
 
@@ -489,6 +496,7 @@ void InitProfilesLayerSettings(const VkInstanceCreateInfo *pCreateInfo, const Vk
     const std::string simulation_capabilities_log = GetSimulateCapabilitiesLog(layer_settings->simulate.capabilities);
     const std::string default_feature_values = GetDefaultFeatureValuesString(layer_settings->simulate.default_feature_values);
     const std::string default_property_values = GetDefaultPropertyValuesString(layer_settings->simulate.default_property_values);
+    const std::string default_format_values = GetDefaultFormatValuesString(layer_settings->simulate.default_format_values);
     const std::string unknown_feature_values = GetUnknownFeatureValuesString(layer_settings->simulate.unknown_feature_values);
     const std::string debug_actions_log = GetDebugActionsLog(layer_settings->log.debug_actions);
     const std::string debug_reports_log = GetDebugReportsLog(layer_settings->log.debug_reports);
@@ -504,6 +512,7 @@ void InitProfilesLayerSettings(const VkInstanceCreateInfo *pCreateInfo, const Vk
     settings_log += format("\t%s: %s\n", kLayerSettingsSimulateCapabilities, simulation_capabilities_log.c_str());
     settings_log += format("\t%s: %s\n", kLayerSettingsDefaultFeatureValues, default_feature_values.c_str());
     settings_log += format("\t%s: %s\n", kLayerSettingsDefaultPropertyValues, default_property_values.c_str());
+    settings_log += format("\t%s: %s\n", kLayerSettingsDefaultFormatValues, default_format_values.c_str());
     settings_log += format("\t%s: %s\n", kLayerSettingsUnknownFeatureValues, unknown_feature_values.c_str());
 
     settings_log += format("\t%s: %s\n", kLayerSettingsDebugActions, debug_actions_log.c_str());

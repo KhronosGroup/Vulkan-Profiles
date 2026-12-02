@@ -20,6 +20,7 @@
 # - Christophe Riccio <christophe@lunarg.com>
 
 import argparse
+import copy
 import json
 from pathlib import Path
 import sys
@@ -43,6 +44,13 @@ class TestConvertPullRequiredCapabilitiesCore12(unittest.TestCase):
         self.vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
 
     def assertProfileDataEqual(self, gen_data: dict, exp_data: dict):
+        # These tests cover the pulled features and properties, the pulled core format requirements are covered by
+        # test_transform_pull_caps_formats.py
+        gen_data = copy.deepcopy(gen_data)
+        for block in gen_data.get("capabilities", {}).values():
+            if isinstance(block, dict):
+                block.pop("formats", None)
+
         self.assertEqual(
             list(gen_data.keys()),
             list(exp_data.keys()),

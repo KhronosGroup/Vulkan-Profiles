@@ -31,6 +31,7 @@ from source.vulkan_object_utils import (
     getUndeclaredStructExtension,
     gatherCapabilityAliases,
     gatherSatisfiedCoreRequiredFeaturesForVersion,
+    gatherSatisfiedCoreRequiredFormatsForVersion,
     gatherSatisfiedCoreRequiredPropertiesForVersion,
     INCONSISTENTLY_REPORTED_CORE_FLAGS,
     StructCapabilityAlias,
@@ -47,7 +48,7 @@ from source.profiles_json_utils import (
     is_property_satisfied,
 )
 from source.vulkan_object_expression_parsing import checkDependsExpressionSyntax, tokenizeDependsExpression
-from source.transform_utils import AnalyseBits, get_parent_property_value
+from source.transform_utils import AnalyseBits, get_context_format_flags, get_parent_property_value
 from source.transform_pull_required_capabilities import (
     find_contradicting_properties,
     get_profile_enabled_capabilities,
@@ -261,7 +262,7 @@ class VulkanProfilesDataValidation:
         api_version: VK_VERSION,
         profile_caps: dict
     ) -> list[ValidationIssue]:
-        """Analysis Case 5: Checks for profile capability values (features/properties) below Vulkan core specification baseline."""
+        """Analysis Case 5: Checks for profile capability values (features/properties/formats) below Vulkan core specification baseline."""
         issues = []
         enabled_exts = set(profile_caps.get("extensions", {}).keys())
 
@@ -277,6 +278,7 @@ class VulkanProfilesDataValidation:
 
         core_features_req = {}
         core_properties_req = {}
+        core_formats_req = {}
 
         enabled_features_set = {(s, m) for (s, m), val in profile_feature_values.items() if val}
 
@@ -293,6 +295,12 @@ class VulkanProfilesDataValidation:
                 )
                 if sat_prop:
                     deep_merge_dict(core_properties_req, sat_prop)
+
+                sat_formats = gatherSatisfiedCoreRequiredFormatsForVersion(
+                    self.vk, ver, api_version, enabled_exts, enabled_features_set
+                )
+                if sat_formats:
+                    deep_merge_dict(core_formats_req, sat_formats)
 
         # 1. Inspect required core features
         for struct_name, members in core_features_req.items():
@@ -374,6 +382,25 @@ class VulkanProfilesDataValidation:
                             level=logging.INFO
                         )
                     )
+
+        # 3. Inspect required core format features, of the formats defined by the profile with VkFormatProperties
+        # or VkFormatProperties3
+        profile_formats = profile_caps.get("formats", {})
+        for format_name, structs in core_formats_req.items():
+            for members in structs.values():
+                for member_name, req_flags in members.items():
+                    prof_flags = get_context_format_flags(self.vk, profile_formats, format_name, member_name)
+                    if prof_flags is None:
+                        continue
+                    missing_flags = [flag for flag in req_flags if flag not in prof_flags]
+                    if missing_flags:
+                        issues.append(
+                            ValidationIssue(
+                                f"Format '{format_name}' '{member_name}' in profile '{profile_name}' doesn't include {missing_flags} "
+                                f"required by Vulkan core for API version {api_version}",
+                                level=logging.INFO
+                            )
+                        )
 
         return issues
 
