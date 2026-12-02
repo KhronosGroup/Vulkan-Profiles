@@ -1888,12 +1888,14 @@ VkResult JsonLoader::ReadProfile(const char *device_name, const Json::Value& roo
                     strcpy(extension.extensionName, e.c_str());
                     extension.specVersion = static_cast<uint32_t>(extensions[e].asInt());
 
-                    bool found = pdd_->map_of_extension_properties_.count(e) > 0;
-
+                    // The Profiles layer can't override the instance extensions, so it doesn't report them as device extensions
                     if (IsInstanceExtension(e.c_str())) {
-                        LogMessage(&layer_settings, DEBUG_REPORT_NOTIFICATION_BIT,
-                            "Required %s extension is an instance extension. The Profiles layer can't override instance extension, the extension is ignored.\\n", e.c_str());
+                        LogMessage(&layer_settings, DEBUG_REPORT_WARNING_BIT,
+                            "Required %s extension is an instance extension. The Profiles layer can't override instance extensions, the extension is ignored.\\n", e.c_str());
+                        continue;
                     }
+
+                    bool found = pdd_->map_of_extension_properties_.count(e) > 0;
 
                     if (!found) {
                         bool supported_on_device = pdd_->device_extensions_.count(e) > 0;

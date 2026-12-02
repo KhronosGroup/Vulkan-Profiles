@@ -252,6 +252,9 @@ class ProfileGenerator():
         gen = ''
         first = True
         for name, info in extensions.items():
+            # The Profiles layer can't override the instance extensions, it ignores them
+            if info.type == 'instance':
+                continue
             if first:
                 first = False
             else:
