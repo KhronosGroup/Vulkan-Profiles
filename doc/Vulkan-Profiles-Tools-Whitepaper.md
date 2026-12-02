@@ -46,6 +46,7 @@ This whitepaper presents the Vulkan Profiles Tools and how they fit together. Ea
   - [Using the Vulkan Profiles layer](#using-the-vulkan-profiles-layer)
     - [Simulation vs. Emulation](#simulation-vs-emulation)
     - [Reducing Vulkan application development time](#reducing-vulkan-application-development-time)
+    - [Capabilities not defined by the profile](#capabilities-not-defined-by-the-profile)
     - [Enabling the Profiles layer using Vulkan Configurator](#enabling-the-profiles-layer-using-vulkan-configurator)
     - [Vulkan Profiles layer limitations](#vulkan-profiles-layer-limitations)
   - [Using the Vulkan Profiles API library](#using-the-vulkan-profiles-api-library)
@@ -1086,6 +1087,30 @@ The Vulkan Profiles layer can be used for many use cases:
 - Verifying the Vulkan Profile is well formed, with no unexpected duplicated references of Vulkan capabilities.
 - Excluding device extensions and image formats to validate the robustness of the Vulkan application.
 - Etc.
+
+### Capabilities not defined by the profile
+
+A profile only lists the capabilities it requires: a platform profile defines the capabilities supported by all the devices of a platform, and an engine profile only defines the capabilities the engine uses. The Profiles layer still has to report a value for every other feature and property queried by the Vulkan application, and two layer settings select these values:
+
+| Setting | `DEVICE` value (default) | `SPECIFICATION` value |
+|---------|--------------------------|-----------------------|
+| `default_feature_values` | The developer device features | The features required by the Vulkan specification, the other features unsupported |
+| `default_property_values`, with the `SIMULATE_PROPERTIES_BIT` capability | The developer device properties | The properties required by the Vulkan specification |
+
+`default_feature_values` also has a `DEFAULT_FEATURE_VALUES_FALSE` value, reporting all the features the profile doesn't define unsupported. As a Vulkan implementation can't report a feature required by the Vulkan specification unsupported, `DEFAULT_FEATURE_VALUES_SPECIFICATION` is a more realistic choice.
+
+With the default values, a Vulkan application tested with the Profiles layer still sees the capabilities of the developer device beyond the profile, typically a high-end desktop GPU. An application using such a capability without checking it keeps working with the Profiles layer, and only fails on the devices the profile targets.
+
+With the `SPECIFICATION` values, the Profiles layer simulates the least capable device supporting the profile, according to the Vulkan specification:
+
+- The Vulkan specification requirements of the simulated Vulkan API version and of the simulated device extensions apply. With the `SIMULATE_API_VERSION_BIT` capability, a profile `api-version` of Vulkan 1.1 gets the Vulkan 1.1 requirements, even on a Vulkan 1.4 developer device. Where an extension and a Vulkan version both require a property, the Vulkan version requirement is used.
+- The requirements conditioned on a feature apply according to the simulated features. For example, a profile which doesn't require `tessellationShader` simulates a device not supporting tessellation, so the tessellation limits are 0.
+- The implementation-dependent properties, which have no required value, keep the developer device values. These are the identifiers, such as `vendorID`, `deviceUUID` or `driverID`, and properties such as `timestampPeriod` or `pointClippingBehavior`. The properties whose requirement is computed from other properties keep the developer device values too.
+- The capabilities the profile defines are never changed, whichever structure alias defines them, e.g. `VkPhysicalDeviceMultiviewFeatures`, `VkPhysicalDeviceMultiviewFeaturesKHR` or `VkPhysicalDeviceVulkan11Features`.
+
+The Vulkan specification requirements used by the Profiles layer are generated from the same data as the `VP_LUNARG_minimum_requirements_1_x` profiles, documented in `PROFILES_CORE.md`. Using the `SPECIFICATION` values with a profile is close to combining this profile with the minimum requirements profile of its Vulkan version, without having to write the combined profile.
+
+The `SPECIFICATION` values are recommended to check that a Vulkan application doesn't use capabilities beyond its profile, typically in continuous integration. The `DEVICE` values remain useful to investigate a Vulkan application issue on a specific device, overriding only some of the device capabilities.
 
 ### Enabling the Profiles layer using Vulkan Configurator
 

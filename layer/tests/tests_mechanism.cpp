@@ -849,6 +849,105 @@ TEST_F(TestsMechanism, create_device_unsupported_feature) {
     inst_builder.reset();
 }
 
+TEST_F(TestsMechanism, default_values_specification) {
+    TEST_DESCRIPTION("Test that the capabilities not defined by the profile are set to the Vulkan specification requirements");
+
+    profiles_test::VulkanInstanceBuilder inst_builder;
+
+    // The profile has no features and no properties, so the Vulkan 1.0 requirements are reported
+    const char* profile_file_data = JSON_TEST_FILES_PATH "VP_LUNARG_test_api_1_0.json";
+    const char* profile_name_data = "VP_LUNARG_test_api_1_0";
+    const char* default_feature_values_data = "DEFAULT_FEATURE_VALUES_SPECIFICATION";
+    const char* default_property_values_data = "DEFAULT_PROPERTY_VALUES_SPECIFICATION";
+
+    const std::vector<VkLayerSettingEXT> settings = {
+        {kLayerName, kLayerSettingsProfileFile, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_file_data},
+        {kLayerName, kLayerSettingsProfileName, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_name_data},
+        {kLayerName, kLayerSettingsDefaultFeatureValues, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &default_feature_values_data},
+        {kLayerName, kLayerSettingsDefaultPropertyValues, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &default_property_values_data}};
+
+    ASSERT_EQ(inst_builder.init(settings), VK_SUCCESS);
+
+    VkPhysicalDevice gpu_native = VK_NULL_HANDLE;
+    VkPhysicalDevice gpu = VK_NULL_HANDLE;
+    if (inst_builder.getPhysicalDevice(profiles_test::MODE_NATIVE, &gpu_native) != VK_SUCCESS ||
+        inst_builder.getPhysicalDevice(profiles_test::MODE_PROFILE, &gpu) != VK_SUCCESS) {
+        printf("Profile not supported on device, skipping test.\n");
+        inst_builder.reset();
+        return;
+    }
+
+    uint32_t extension_count = 0;
+    vkEnumerateDeviceExtensionProperties(gpu_native, nullptr, &extension_count, nullptr);
+    std::vector<VkExtensionProperties> extensions(extension_count);
+    vkEnumerateDeviceExtensionProperties(gpu_native, nullptr, &extension_count, extensions.data());
+    bool portability_subset = false;
+    for (const auto& extension : extensions) {
+        portability_subset |= std::strcmp(extension.extensionName, "VK_KHR_portability_subset") == 0;
+    }
+
+    VkPhysicalDeviceFeatures features{};
+    vkGetPhysicalDeviceFeatures(gpu, &features);
+    // Required by Vulkan 1.0, except on portability subset devices
+    if (!portability_subset) {
+        EXPECT_EQ(features.robustBufferAccess, VK_TRUE);
+    }
+    // Optional, not required by Vulkan 1.0
+    EXPECT_EQ(features.independentBlend, VK_FALSE);
+    EXPECT_EQ(features.tessellationShader, VK_FALSE);
+
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(gpu, &properties);
+    EXPECT_EQ(properties.limits.maxImageDimension2D, 4096u);
+    EXPECT_EQ(properties.limits.maxBoundDescriptorSets, 4u);
+    EXPECT_EQ(properties.limits.maxComputeWorkGroupCount[0], 65535u);
+    EXPECT_EQ(properties.limits.maxComputeWorkGroupCount[1], 65535u);
+    EXPECT_EQ(properties.limits.maxComputeWorkGroupCount[2], 65535u);
+    // tessellationShader isn't supported, so the tessellation limits are 0
+    EXPECT_EQ(properties.limits.maxTessellationGenerationLevel, 0u);
+
+    // Implementation-dependent properties keep the device values
+    VkPhysicalDeviceProperties native_properties{};
+    vkGetPhysicalDeviceProperties(gpu_native, &native_properties);
+    EXPECT_EQ(properties.limits.timestampPeriod, native_properties.limits.timestampPeriod);
+    EXPECT_EQ(properties.vendorID, native_properties.vendorID);
+
+    inst_builder.reset();
+}
+
+TEST_F(TestsMechanism, default_values_device) {
+    TEST_DESCRIPTION("Test that the capabilities not defined by the profile are the device values by default");
+
+    profiles_test::VulkanInstanceBuilder inst_builder;
+
+    const char* profile_file_data = JSON_TEST_FILES_PATH "VP_LUNARG_test_api_1_0.json";
+    const char* profile_name_data = "VP_LUNARG_test_api_1_0";
+
+    const std::vector<VkLayerSettingEXT> settings = {
+        {kLayerName, kLayerSettingsProfileFile, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_file_data},
+        {kLayerName, kLayerSettingsProfileName, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_name_data}};
+
+    ASSERT_EQ(inst_builder.init(settings), VK_SUCCESS);
+
+    VkPhysicalDevice gpu_native = VK_NULL_HANDLE;
+    VkPhysicalDevice gpu = VK_NULL_HANDLE;
+    if (inst_builder.getPhysicalDevice(profiles_test::MODE_NATIVE, &gpu_native) != VK_SUCCESS ||
+        inst_builder.getPhysicalDevice(profiles_test::MODE_PROFILE, &gpu) != VK_SUCCESS) {
+        printf("Profile not supported on device, skipping test.\n");
+        inst_builder.reset();
+        return;
+    }
+
+    VkPhysicalDeviceProperties native_properties{};
+    vkGetPhysicalDeviceProperties(gpu_native, &native_properties);
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties(gpu, &properties);
+    EXPECT_EQ(properties.limits.maxImageDimension2D, native_properties.limits.maxImageDimension2D);
+    EXPECT_EQ(properties.limits.maxBoundDescriptorSets, native_properties.limits.maxBoundDescriptorSets);
+
+    inst_builder.reset();
+}
+
 TEST_F(TestsMechanism, debug_utils_instance_messenger) {
     TEST_DESCRIPTION("Test that the messenger of VkInstanceCreateInfo::pNext reports the messages of vkCreateInstance and vkDestroyInstance only");
 

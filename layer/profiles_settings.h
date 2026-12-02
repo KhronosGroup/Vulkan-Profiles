@@ -120,7 +120,9 @@ static DebugReportFlags GetDebugReportFlags(const std::vector<std::string> &valu
 
 enum DefaultFeatureValues {
     DEFAULT_FEATURE_VALUES_FALSE = 0,
-    DEFAULT_FEATURE_VALUES_DEVICE
+    DEFAULT_FEATURE_VALUES_DEVICE,
+    // The features required by the Vulkan specification for the profile Vulkan version and extensions, false otherwise
+    DEFAULT_FEATURE_VALUES_SPECIFICATION
 };
 
 static DefaultFeatureValues GetDefaultFeatureValues(const std::string &value) {
@@ -128,6 +130,8 @@ static DefaultFeatureValues GetDefaultFeatureValues(const std::string &value) {
         return DEFAULT_FEATURE_VALUES_FALSE;
     } else if (value == "DEFAULT_FEATURE_VALUES_DEVICE") {
         return DEFAULT_FEATURE_VALUES_DEVICE;
+    } else if (value == "DEFAULT_FEATURE_VALUES_SPECIFICATION") {
+        return DEFAULT_FEATURE_VALUES_SPECIFICATION;
     }
 
     return DEFAULT_FEATURE_VALUES_DEVICE;
@@ -138,9 +142,34 @@ static std::string GetDefaultFeatureValuesString(DefaultFeatureValues value) {
         return "DEFAULT_FEATURE_VALUES_FALSE";
     } else if (value == DEFAULT_FEATURE_VALUES_DEVICE) {
         return "DEFAULT_FEATURE_VALUES_DEVICE";
+    } else if (value == DEFAULT_FEATURE_VALUES_SPECIFICATION) {
+        return "DEFAULT_FEATURE_VALUES_SPECIFICATION";
     }
 
     return "DEFAULT_FEATURE_VALUES_DEVICE";
+}
+
+enum DefaultPropertyValues {
+    DEFAULT_PROPERTY_VALUES_DEVICE = 0,
+    // The property values required by the Vulkan specification for the profile Vulkan version, extensions and simulated features,
+    // the device values for the properties without a required value
+    DEFAULT_PROPERTY_VALUES_SPECIFICATION
+};
+
+static DefaultPropertyValues GetDefaultPropertyValues(const std::string &value) {
+    if (value == "DEFAULT_PROPERTY_VALUES_SPECIFICATION") {
+        return DEFAULT_PROPERTY_VALUES_SPECIFICATION;
+    }
+
+    return DEFAULT_PROPERTY_VALUES_DEVICE;
+}
+
+static std::string GetDefaultPropertyValuesString(DefaultPropertyValues value) {
+    if (value == DEFAULT_PROPERTY_VALUES_SPECIFICATION) {
+        return "DEFAULT_PROPERTY_VALUES_SPECIFICATION";
+    }
+
+    return "DEFAULT_PROPERTY_VALUES_DEVICE";
 }
 
 enum UnknownFeatureValues {
@@ -196,6 +225,7 @@ struct ProfileLayerSettings {
         bool profile_cache{false};
         SimulateCapabilityFlags capabilities{SIMULATE_API_VERSION_BIT | SIMULATE_FEATURES_BIT | SIMULATE_PROPERTIES_BIT};
         DefaultFeatureValues default_feature_values{DEFAULT_FEATURE_VALUES_DEVICE};
+        DefaultPropertyValues default_property_values{DEFAULT_PROPERTY_VALUES_DEVICE};
         UnknownFeatureValues unknown_feature_values{UNKNOWN_FEATURE_VALUES_UNCHANGED};
         std::vector<std::string> exclude_device_extensions;
         std::vector<std::string> exclude_formats;
