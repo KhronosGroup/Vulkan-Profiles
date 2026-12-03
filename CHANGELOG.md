@@ -20,6 +20,7 @@
   - Check the `depends` condition in `vkprofiles validate`, and report the instance extensions of capability blocks with a `depends` condition with `vkprofiles validate --analyse depends`
   - Keep the capability blocks with a `depends` condition separate in `vkprofiles transform` and `vkprofiles extract`
   - Extract the properties contradicting the Vulkan core requirements of the devices not supporting a capability the profile doesn't require into capability blocks with a `depends` condition with `vkprofiles transform --pull requirements depends`, used to generate the desktop and Android profiles
+  - Add the Vulkan core requirements whose condition the profile doesn't satisfy, e.g. `pipelineProtectedAccess` for the Vulkan 1.4 devices supporting `protectedMemory`, to capability blocks with a `depends` condition with `vkprofiles transform --pull requirements depends`, unless a capability block with the same condition of a required profile already requires them
   - Strip the capabilities whose condition the profile doesn't satisfy, including the capability blocks with a `depends` condition, with `vkprofiles transform --strip depends`
   - Report the properties contradicting the value of the devices not supporting a capability the profile doesn't require with `vkprofiles validate --analyse depends`, and analyse the combined desktop baseline profiles with all the analysis checks before transforming them
   - Document the `depends` condition, and the checking of the GPUInfo.org device reports, in the Vulkan Profiles Tools whitepaper
