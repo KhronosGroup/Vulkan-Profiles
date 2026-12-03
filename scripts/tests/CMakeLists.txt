@@ -51,6 +51,7 @@ add_vulkan_python_test(VkProfiles_TestFormatFlagsConverter         test_format_f
 add_vulkan_python_test(VkProfiles_TestCoreFormatRequirements      test_core_format_requirements.py)
 add_vulkan_python_test(VkProfiles_TestCombineDepends               test_combine_depends.py)
 add_vulkan_python_test(VkProfiles_TestCombineDifference            test_combine_difference.py)
+add_vulkan_python_test(VkProfiles_TestCombineExtensions            test_combine_extensions.py)
 add_vulkan_python_test(VkProfiles_TestCombineFormatPNext           test_combine_format_pnext.py)
 add_vulkan_python_test(VkProfiles_TestCombineIntersection          test_combine_intersection.py)
 add_vulkan_python_test(VkProfiles_TestCombineUnion                 test_combine_union.py)

@@ -27,7 +27,12 @@ import argparse
 from enum import Enum
 from pathlib import Path
 
-from source.vulkan_object_utils import initVulkanObject
+from source.vulkan_object_utils import (
+    initVulkanObject,
+    getCapabilityDefiningExtensions,
+    getUndeclaredCapabilities,
+    VK_VERSION
+)
 from source.generate_profiles_combine import VulkanProfilesCombineGenerator, CombineConfig, check_single_profile_files
 from source.main_validate import main_validate
 from source.profiles_json_utils import (
@@ -45,6 +50,40 @@ class CombineMode(str, Enum):
     INTERSECTION = 'intersection'  # Keeps capabilities supported by all input profiles.
     UNION = 'union'                # Keeps capabilities supported by any input profile.
     DIFFERENCE = 'difference'      # Removes common capabilities, leaving only unique profile differences.
+
+
+def restore_difference_extensions(generator: VulkanProfilesCombineGenerator, file_data: dict, diff_file_data: dict):
+    """
+    Restores in a difference the extensions common to every profile which define capabilities that differ, e.g. a
+    feature structure of a common extension with different values. A capability defined by an extension requires
+    the capability block defining it to declare the extension: the extension is restored in the capability block
+    of the remaining capability, when a capability block of the profile declared it before the difference.
+    """
+    original_capabilities = file_data.get("capabilities", {})
+    diff_capabilities = diff_file_data.get("capabilities", {})
+    for profile_name, profile_obj in diff_file_data.get("profiles", {}).items():
+        version = VK_VERSION.from_string(profile_obj.get("api-version", "1.0.0"))
+        block_names = [name for name in collect_block_names(profile_obj.get("capabilities", [])) if name in diff_capabilities]
+
+        # The extensions of the profile with their spec version, before the difference
+        original_exts = {}
+        for block_name in block_names:
+            for ext_name, spec_version in original_capabilities.get(block_name, {}).get("extensions", {}).items():
+                original_exts.setdefault(ext_name, spec_version)
+
+        for block_name in block_names:
+            block = diff_capabilities[block_name]
+            block_exts = set(block.get("extensions", {}).keys())
+            for path, _ in getUndeclaredCapabilities(generator.vk, block, version, block_exts):
+                def_exts = getCapabilityDefiningExtensions(generator.vk, path)
+                if any(ext_name in block_exts for ext_name in def_exts):
+                    continue
+                restored = next((ext_name for ext_name in def_exts if ext_name in original_exts), None)
+                if restored is None:
+                    continue
+                logging.info(f"Keeping the common extension '{restored}' in the capability block '{block_name}' of the difference of profile '{profile_name}' for '{'::'.join(path[1:])}'")
+                block.setdefault("extensions", {})[restored] = original_exts[restored]
+                block_exts.add(restored)
 
 
 def combine_dependent_capabilities(generator: VulkanProfilesCombineGenerator, jsons: list[dict], profile_names: list[str]) -> dict[str, dict]:
@@ -150,6 +189,7 @@ def main_combine(args):
                     if set(cap_block.keys()) == {"depends"}:
                         del cap_block["depends"]
                 generator.sync_format_array_count_members(cap_block)
+            restore_difference_extensions(generator, file_data, diff_file_data)
             diff_files_dict[file_key] = diff_file_data
 
         save_profiles_jsons(diff_files_dict, output_path, format_type)

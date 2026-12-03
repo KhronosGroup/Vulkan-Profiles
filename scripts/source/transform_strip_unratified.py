@@ -22,9 +22,9 @@
 from source.vulkan_object_utils import (
     VulkanObject, 
     VK_VERSION,
-    is_extension_struct_name,
-    getStructDefiningExtensions,
     getExtensionPromotedTo,
+    getFormatDefiningExtensions,
+    getUndeclaredStructExtension,
 )
 from source.profiles_json_utils import (
     collect_block_names,
@@ -52,48 +52,62 @@ def strip_unratified_extensions_capabilities_block(
         if not block_exts:
             del json_profiles_capabilities_block["extensions"]
 
-    # 2. Remove structures defined by unratified extensions
-    remaining_exts = set(json_profiles_capabilities_block.get("extensions", {}).keys())
+    # 2. Remove structures only defined by unratified extensions. A core structure is kept, while the extension
+    # name of a structure, e.g. with the EXT suffix, and the structure of an extension promoted without it, e.g.
+    # VkPhysicalDevice4444FormatsFeaturesEXT, are removed with their unratified extension.
+    ratified_exts = {ext_name for ext_name, ext in vk.extensions.items() if ext.ratified}
 
     categories_to_check = [
         cat for cat, val in list(json_profiles_capabilities_block.items())
-        if cat != "extensions" and isinstance(val, dict)
+        if cat not in ("extensions", "formats") and isinstance(val, dict)
     ]
 
     for category in categories_to_check:
         category_dict = json_profiles_capabilities_block[category]
-        structs_to_remove = []
-
-        for struct_name in list(category_dict.keys()):
-            if is_extension_struct_name(vk, struct_name):
-                def_exts = getStructDefiningExtensions(vk, struct_name)
-                if def_exts:
-                    retained = False
-                    for ext_name in def_exts:
-                        # Retain if the defining extension was promoted to core at or below target version
-                        promoted = getExtensionPromotedTo(vk, ext_name)
-                        for p_target in promoted:
-                            p_ver = VK_VERSION.from_string(p_target)
-                            if p_ver != VK_VERSION.NONE and version >= p_ver:
-                                retained = True
-                                break
-                        if retained:
-                            break
-
-                        # Retain if the defining extension is ratified and declared in the block
-                        if ext_name in vk.extensions and vk.extensions[ext_name].ratified:
-                            if ext_name in remaining_exts:
-                                retained = True
-                                break
-
-                    if not retained:
-                        structs_to_remove.append(struct_name)
+        structs_to_remove = [
+            struct_name for struct_name in category_dict.keys()
+            if getUndeclaredStructExtension(vk, struct_name, version, ratified_exts) is not None
+        ]
 
         for struct_name in structs_to_remove:
             del category_dict[struct_name]
 
         if not category_dict:
             del json_profiles_capabilities_block[category]
+
+    # 3. Remove formats only defined by unratified extensions
+    block_formats = json_profiles_capabilities_block.get("formats")
+    if isinstance(block_formats, dict):
+        for format_name in [name for name in block_formats.keys() if is_unratified_extension_format(vk, version, name)]:
+            del block_formats[format_name]
+
+        if not block_formats:
+            del json_profiles_capabilities_block["formats"]
+
+
+def is_unratified_extension_format(vk: VulkanObject, version: VK_VERSION, format_name: str) -> bool:
+    """
+    Returns True if all the extensions defining a format are unratified, and format_name is the extension name of the
+    format or no extension was promoted to core at or below the profile version.
+    """
+    def_exts, is_alias = getFormatDefiningExtensions(vk, format_name)
+    if not def_exts:
+        return False
+
+    for ext_name in def_exts:
+        # The core name of the format is kept if the defining extension was promoted at or below the target version.
+        # The extension name of the format, e.g. with the EXT suffix, is removed with the extension.
+        if not is_alias:
+            for p_target in getExtensionPromotedTo(vk, ext_name):
+                p_ver = VK_VERSION.from_string(p_target)
+                if p_ver != VK_VERSION.NONE and version >= p_ver:
+                    return False
+
+        # The format is kept while a ratified extension defines it
+        if ext_name not in vk.extensions or vk.extensions[ext_name].ratified:
+            return False
+
+    return True
 
 
 def strip_unratified_extensions_profiles_file(vk: VulkanObject, json_file_data: dict):

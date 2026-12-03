@@ -699,7 +699,120 @@ class TestConvertStripFormat(unittest.TestCase):
         strip_duplication_profiles_files(self.vk, json_files_dict)
 
         self.assertEqual(json_files_dict["test_profile.json"], json.loads(expected_json_text))
-        
+
+    def strip_format_names(self, api_version: str, formats: dict, parent_formats: dict = None) -> dict:
+        """
+        Strips the duplication of a profile defining the formats and VK_EXT_4444_formats, requiring a parent profile
+        defining parent_formats when given, and returns the stripped formats of the profile.
+        """
+        json_data = {
+            "$schema": "https://schema.khronos.org/vulkan/profiles-0.8.0-204.json#",
+            "profiles": {
+                "VP_TEST_child": {"version": 1, "api-version": api_version, "capabilities": ["caps_child"]}
+            },
+            "capabilities": {
+                "caps_child": {"extensions": {"VK_EXT_4444_formats": 1}, "formats": formats}
+            }
+        }
+        if parent_formats is not None:
+            json_data["profiles"]["VP_TEST_parent"] = {"version": 1, "api-version": api_version, "capabilities": ["caps_parent"]}
+            json_data["profiles"]["VP_TEST_child"]["profiles"] = ["VP_TEST_parent"]
+            json_data["capabilities"]["caps_parent"] = {"extensions": {"VK_EXT_4444_formats": 1}, "formats": parent_formats}
+
+        json_files_dict = {"test_profile.json": json_data}
+        strip_duplication_profiles_files(self.vk, json_files_dict)
+        return json_files_dict["test_profile.json"]["capabilities"]["caps_child"].get("formats", {})
+
+    def test_strip_format_name_aliases_core_name(self):
+        """
+        Verifies that a format defined by its core name and by its extension name (VK_EXT_4444_formats, promoted to
+        Vulkan 1.3) in a Vulkan 1.3 profile is merged into its core name, the format features of both names are kept.
+        """
+        formats = self.strip_format_names("1.3.0", {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+            },
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT", "VK_FORMAT_FEATURE_BLIT_SRC_BIT"]}
+            }
+        })
+
+        self.assertEqual(formats, {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT", "VK_FORMAT_FEATURE_BLIT_SRC_BIT"]}
+            }
+        })
+
+    def test_strip_format_name_aliases_extension_name(self):
+        """
+        Verifies that a format defined by its core name and by its extension name in a Vulkan 1.2 profile, below the
+        promotion of VK_EXT_4444_formats, is merged into its extension name.
+        """
+        formats = self.strip_format_names("1.2.0", {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+            },
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": {
+                "VkFormatProperties": {"linearTilingFeatures": ["VK_FORMAT_FEATURE_BLIT_SRC_BIT"]}
+            }
+        })
+
+        self.assertEqual(formats, {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": {
+                "VkFormatProperties": {
+                    "linearTilingFeatures": ["VK_FORMAT_FEATURE_BLIT_SRC_BIT"],
+                    "optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]
+                }
+            }
+        })
+
+    def test_strip_format_name_aliases_single_name_kept(self):
+        """
+        Verifies that a format defined by a single name is kept with this name, even when it isn't the preferred name.
+        """
+        format_properties = {"VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}}
+        formats = self.strip_format_names("1.3.0", {"VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": format_properties})
+
+        self.assertEqual(formats, {"VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": format_properties})
+
+    def test_strip_format_name_aliases_inherited(self):
+        """
+        Verifies that a format defined by a required profile with its core name is duplicated by the same format
+        defined with its extension name: the duplicated format is removed, a different format is kept by core name.
+        """
+        parent_formats = {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+            },
+            "VK_FORMAT_A4B4G4R4_UNORM_PACK16_EXT": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+            }
+        }
+
+        # 1. The same format features by the other name are removed
+        formats = self.strip_format_names("1.3.0", {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+            },
+            "VK_FORMAT_A4B4G4R4_UNORM_PACK16": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+            }
+        }, parent_formats)
+        self.assertEqual(formats, {})
+
+        # 2. Different format features are kept, by the name the profile API version uses. As for the other lists,
+        # a list of format features is only removed when it is a duplicate.
+        formats = self.strip_format_names("1.3.0", {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT", "VK_FORMAT_FEATURE_BLIT_SRC_BIT"]}
+            }
+        }, parent_formats)
+        self.assertEqual(formats, {
+            "VK_FORMAT_A4R4G4B4_UNORM_PACK16": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT", "VK_FORMAT_FEATURE_BLIT_SRC_BIT"]}
+            }
+        })
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

@@ -28,7 +28,7 @@ from source.vulkan_object_utils import (
     VulkanObject,
     initVulkanObject,
     getStructCoreVersion,
-    getUndeclaredStructExtension,
+    getUndeclaredCapabilities,
     gatherCapabilityAliases,
     gatherSatisfiedCoreRequiredFeaturesForVersion,
     gatherSatisfiedCoreRequiredFormatsForVersion,
@@ -149,14 +149,13 @@ class VulkanProfilesDataValidation:
 
         return issues
 
-    def validate_core_structures_and_extensions(
+    def validate_core_structures(
         self,
         profile_name: str,
         api_version: VK_VERSION,
-        category_dict: dict,
-        enabled_exts: set[str]
+        category_dict: dict
     ) -> list[ValidationIssue]:
-        """Analysis Case 2: Checks that required core structures and extension structures match declared profile API version and extensions."""
+        """Analysis Case 2: Checks that the core structures match the profile API version."""
         issues = []
 
         for struct_name in category_dict.keys():
@@ -171,15 +170,41 @@ class VulkanProfilesDataValidation:
                     )
                 )
 
-            undeclared_ext = getUndeclaredStructExtension(self.vk, struct_name, api_version, enabled_exts)
-            if undeclared_ext is not None:
-                issues.append(
-                    ValidationIssue(
-                        f"Structure '{struct_name}' in profile '{profile_name}' "
-                        f"belongs to extension '{undeclared_ext}' which is not declared in extensions",
-                        level=logging.ERROR
-                    )
+        return issues
+
+    def validate_block_extensions(
+        self,
+        profile_name: str,
+        block_name: str,
+        api_version: VK_VERSION,
+        block: dict
+    ) -> list[ValidationIssue]:
+        """
+        Analysis Case 2: Checks that the extension structures, formats and format structures of a capability block
+        belong to extensions the capability block declares. A capability defined by an extension is only available
+        when the capability block defining it declares the extension, or with its core name when the profile API
+        version includes it. The extension name of a structure or a format promoted to core, e.g. with the KHR or EXT
+        suffix, requires its extension.
+        """
+        issues = []
+        if not isinstance(block, dict):
+            return issues
+
+        block_exts = set((block.get("extensions") or {}).keys())
+        for path, undeclared_ext in getUndeclaredCapabilities(self.vk, block, api_version, block_exts):
+            if path[0] == "formats" and len(path) == 2:
+                capability = f"Format '{path[1]}'"
+            elif path[0] == "formats":
+                capability = f"Structure '{path[2]}' of format '{path[1]}'"
+            else:
+                capability = f"Structure '{path[1]}'"
+            issues.append(
+                ValidationIssue(
+                    f"{capability} in capability block '{block_name}' of profile '{profile_name}' "
+                    f"belongs to extension '{undeclared_ext}' which is not declared in the capability block extensions",
+                    level=logging.ERROR
                 )
+            )
 
         return issues
 
@@ -587,11 +612,11 @@ class VulkanProfilesDataValidation:
                     if not isinstance(category_dict, dict):
                         continue
 
-                    # Analysis Case 2: Core Structure & Extension Declaration Checks
+                    # Analysis Case 2: Core Structure Checks
                     if AnalyseBits.EXTENSIONS in analyse_bits:
                         issues.extend(
-                            self.validate_core_structures_and_extensions(
-                                profile_name, api_version, category_dict, enabled_exts
+                            self.validate_core_structures(
+                                profile_name, api_version, category_dict
                             )
                         )
 
@@ -601,6 +626,16 @@ class VulkanProfilesDataValidation:
                         issues.extend(
                             self.validate_aliased_capabilities(
                                 profile_name, category_dict, checked_aliases
+                            )
+                        )
+
+                # Analysis Case 2: Extension Declaration Checks, by capability block, including the blocks with a
+                # 'depends' condition
+                if AnalyseBits.EXTENSIONS in analyse_bits:
+                    for block_name in collect_block_names(profile_obj.get("capabilities", [])):
+                        issues.extend(
+                            self.validate_block_extensions(
+                                profile_name, block_name, api_version, capabilities_dict.get(block_name)
                             )
                         )
 

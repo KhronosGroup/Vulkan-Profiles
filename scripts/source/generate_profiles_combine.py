@@ -23,6 +23,7 @@ import collections
 import copy
 import itertools
 import math
+import re
 from pathlib import Path
 
 from source.vulkan_object_utils import (
@@ -31,6 +32,8 @@ from source.vulkan_object_utils import (
     getMemberByName,
     getStructCoreVersion,
     getStructDefiningExtensions,
+    getCapabilityDefiningExtensions,
+    getUndeclaredCapabilities,
     evaluateFeatureDepends,
     gatherSatisfiedCoreRequiredFormatsForVersion,
     gatherSatisfiedCoreRequiredPropertiesForVersion,
@@ -250,6 +253,21 @@ class VulkanProfilesCombineGenerator:
             self.core_minimums = None
             self.core_format_minimums = None
 
+        # A capability defined by an extension requires the capability block defining it to declare the extension. The
+        # capabilities of the extensions the combine removed, e.g. by an intersection, are removed. The blocks with a
+        # 'depends' condition declare the extensions of their capabilities which the unconditional block declares or
+        # their condition names: the strip of the unconditional capabilities removed these declarations.
+        version = VK_VERSION.from_string(api_ver_str)
+        unconditional_exts = dict(combined_caps.get('extensions', {}))
+        self.remove_undeclared_capabilities(combined_caps, version, set(unconditional_exts.keys()))
+        for block_name, block in list(dependent_blocks.items()):
+            available_exts = {**{ext_name: 1 for ext_name in self.get_depends_extensions(block['depends'])}, **unconditional_exts}
+            self.declare_capability_extensions(block, version, available_exts)
+            self.remove_undeclared_capabilities(block, version, set(block.get('extensions', {}).keys()))
+            if set(block.keys()) == {'depends'}:
+                del dependent_blocks[block_name]
+                profile_dict['capabilities'].remove(block_name)
+
         if isinstance(profile_file, dict):
             profile_file.setdefault("capabilities", {})[capabilities_key] = combined_caps
             profile_file["capabilities"].update(dependent_blocks)
@@ -259,6 +277,60 @@ class VulkanProfilesCombineGenerator:
             for block_name, block in dependent_blocks.items():
                 profile_file.add_capabilities(block_name, block)
             profile_file.add_profile(profile_config.name, profile_dict)
+
+    def get_depends_extensions(self, depends: str) -> set[str]:
+        """Returns the extensions a 'depends' condition names, directly or by the feature structures they define."""
+        extensions = set()
+        for token in re.findall(r'[A-Za-z_][A-Za-z0-9_]*', depends):
+            if token in self.vk.extensions:
+                extensions.add(token)
+            elif token.startswith('Vk'):
+                extensions.update(getStructDefiningExtensions(self.vk, token))
+        return extensions
+
+    def declare_capability_extensions(self, capabilities: dict, version: VK_VERSION, available_exts: dict[str, int]):
+        """
+        Declares in a capability block the extensions of its capabilities it doesn't declare, when available_exts,
+        by extension name with their spec version, has one of the extensions defining the capability.
+        """
+        declared_exts = capabilities.get('extensions', {})
+        for path, _ in getUndeclaredCapabilities(self.vk, capabilities, version, set(declared_exts.keys())):
+            def_exts = getCapabilityDefiningExtensions(self.vk, path)
+            ext_name = next((name for name in def_exts if name in declared_exts), None)
+            if ext_name is None:
+                ext_name = next((name for name in def_exts if name in available_exts), None)
+                if ext_name is None:
+                    continue
+                declared_exts = capabilities.setdefault('extensions', {})
+                declared_exts[ext_name] = available_exts[ext_name]
+        if 'extensions' in capabilities:
+            capabilities['extensions'] = dict(sorted(capabilities['extensions'].items()))
+            # The extensions follow the 'depends' condition, before the other capabilities
+            ordered = {key: capabilities.pop(key) for key in ('depends', 'extensions') if key in capabilities}
+            remaining = {key: capabilities.pop(key) for key in list(capabilities.keys())}
+            capabilities.update(ordered)
+            capabilities.update(remaining)
+
+    def remove_undeclared_capabilities(self, capabilities: dict, version: VK_VERSION, enabled_exts: set[str]):
+        """
+        Removes the feature and property structures, the formats and the format structures defined by extensions
+        which are neither in enabled_exts nor core at version, e.g. the capabilities of an extension an intersection removed.
+        """
+        for path, ext_name in getUndeclaredCapabilities(self.vk, capabilities, version, enabled_exts):
+            logging.info(f"Removing '{'::'.join(path[1:])}' from the {self.mode} as its extension '{ext_name}' is not in the combined profile")
+            parent = capabilities
+            for key in path[:-1]:
+                parent = parent[key]
+            del parent[path[-1]]
+
+        # The formats and the categories left empty are removed
+        formats = capabilities.get('formats')
+        if isinstance(formats, dict):
+            for format_name in [name for name, structs in formats.items() if not structs]:
+                del formats[format_name]
+        for category in ('features', 'properties', 'formats'):
+            if category in capabilities and not capabilities[category]:
+                del capabilities[category]
 
     def get_core_minimums(self, jsons, profile_names, api_version) -> tuple[dict, dict]:
         """
@@ -601,6 +673,9 @@ class VulkanProfilesCombineGenerator:
                     for extension in list(combined_extensions):
                         if extension not in profile_cap['extensions']:
                             del combined_extensions[extension]
+            elif self.mode == 'intersection' and not self.first:
+                # A profile without extensions has no extension in common with the other profiles
+                combined_extensions.clear()
 
             # Features
             if profile_cap['features']:

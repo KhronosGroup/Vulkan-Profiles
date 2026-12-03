@@ -19,8 +19,10 @@
 # Authors: 
 # - Christophe Riccio <christophe@lunarg.com>
 
+import copy
+
 from source.vulkan_object_version import (
-    is_bundle_structure, 
+    is_bundle_structure,
     get_active_feature_bundles,
     get_active_property_bundles
 )
@@ -28,6 +30,8 @@ from source.vulkan_object_utils import (
     VulkanObject, 
     VK_VERSION, 
     are_structs_aliases_for_version,
+    getFormatAliasNames,
+    getFormatPreferredName,
     get_required_extensions_for_struct,
     is_struct_covered_by_bundle,
     is_property_struct_covered_by_bundle,
@@ -182,11 +186,43 @@ def strip_format_properties_aliases(vk: VulkanObject, structs_dict: dict):
         merge_format_properties_members(target_members, source_members)
 
 
+def merge_format_structs(target_structs: dict, source_structs: dict):
+    """Merges the structures of a format into the structures of the same format, the format features of both are kept."""
+    for struct_name, source_members in source_structs.items():
+        if struct_name in target_structs and isinstance(target_structs[struct_name], dict) and isinstance(source_members, dict):
+            merge_format_properties_members(target_structs[struct_name], source_members)
+        else:
+            target_structs[struct_name] = copy.deepcopy(source_members)
+
+
+def strip_format_name_aliases(vk: VulkanObject, version: VK_VERSION, formats: dict, reference_names: set[str] = frozenset()):
+    """
+    Merges the formats defined by several names of the same format, e.g. VK_FORMAT_A4R4G4B4_UNORM_PACK16 and
+    VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT, into the name the profile API version uses, see getFormatPreferredName().
+    The name of a format defined once, in formats and reference_names, is kept.
+    """
+    for format_name in list(formats.keys()):
+        if format_name not in formats:
+            continue
+        names = getFormatAliasNames(vk, format_name)
+        defined_names = [name for name in names if name in formats or name in reference_names]
+        if len(defined_names) < 2:
+            continue
+
+        preferred_name = getFormatPreferredName(vk, format_name, version)
+        for name in names:
+            if name != preferred_name and name in formats:
+                merge_format_structs(formats.setdefault(preferred_name, {}), formats.pop(name))
+
+
 def strip_intra_block_format_duplication(vk: VulkanObject, version: VK_VERSION, json_block: dict, context_formats: dict):
     if "formats" not in json_block or not isinstance(json_block["formats"], dict):
         return
 
     block_formats = json_block["formats"]
+
+    # The aliased names of a format defined by the block and by the context are merged into the same name
+    strip_format_name_aliases(vk, version, block_formats, set(context_formats.keys()) if isinstance(context_formats, dict) else set())
 
     for fmt_name, structs_dict in list(block_formats.items()):
         if not isinstance(structs_dict, dict):
@@ -229,12 +265,16 @@ def strip_duplication_capabilities_block(vk: VulkanObject, json_files_dict, vers
     context_properties = collected_capabilities.get("properties", {})
     strip_intra_block_property_duplication(vk, version, json_profiles_capabilities_block, context_properties)
 
-    context_formats = collected_capabilities.get("formats", {})
+    # The formats of the context are compared by the name the profile API version uses
+    context_formats = copy.deepcopy(collected_capabilities.get("formats", {}))
+    if isinstance(context_formats, dict):
+        strip_format_name_aliases(vk, version, context_formats, set(json_profiles_capabilities_block.get("formats", {}).keys()))
     strip_intra_block_format_duplication(vk, version, json_profiles_capabilities_block, context_formats)
 
     for section in ("features", "properties", "formats"):
         if section in json_profiles_capabilities_block and section in collected_capabilities:
-            strip_dict_duplication(json_profiles_capabilities_block[section], collected_capabilities[section])
+            reference = context_formats if section == "formats" else collected_capabilities[section]
+            strip_dict_duplication(json_profiles_capabilities_block[section], reference)
             if not json_profiles_capabilities_block[section]:
                 del json_profiles_capabilities_block[section]
 

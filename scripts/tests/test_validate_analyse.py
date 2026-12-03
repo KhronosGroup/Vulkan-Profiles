@@ -108,6 +108,146 @@ class TestAnalyseBits(unittest.TestCase):
         self.assertEqual(len(undeclared_issues), 1)
         self.assertEqual(getattr(undeclared_issues[0], "level", None), logging.ERROR)
 
+    def analyse_feature_extensions(self, api_version: str, extensions: dict, features: dict) -> list:
+        """Analyses the extensions of a profile defining the extensions and the features, and returns the undeclared extension issues."""
+        block = {"features": features}
+        if extensions:
+            block["extensions"] = extensions
+        json_data = {
+            "$schema": "https://schema.khronos.org/vulkan/profiles-0.8.0-106.json#",
+            "profiles": {
+                "VP_TEST_profile": {"version": 1, "api-version": api_version, "capabilities": ["baseline"]}
+            },
+            "capabilities": {"baseline": block}
+        }
+        issues = self.validator.validate_data({"test_profile.json": json_data}, [AnalyseBits.EXTENSIONS])
+        return [issue for issue in issues if "is not declared in the capability block" in issue]
+
+    def test_analyse_extensions_capability_block(self):
+        """
+        AnalyseBits.EXTENSIONS:
+        Verifies that an extension structure and an extension format require their extension in the extensions of
+        the capability block defining them: the extensions of the other capability blocks of the profile, including
+        a block with a 'depends' condition, don't declare them.
+        """
+        json_data = {
+            "$schema": "https://schema.khronos.org/vulkan/profiles-0.8.0-106.json#",
+            "profiles": {
+                "VP_TEST_profile": {"version": 1, "api-version": "1.2.0", "capabilities": ["extensions", "capabilities", "conditional"]}
+            },
+            "capabilities": {
+                "extensions": {"extensions": {"VK_KHR_fragment_shading_rate": 1, "VK_EXT_4444_formats": 1}},
+                "capabilities": {
+                    "features": {"VkPhysicalDeviceFragmentShadingRateFeaturesKHR": {"pipelineFragmentShadingRate": True}},
+                    "formats": {"VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": {"VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}}}
+                },
+                "conditional": {
+                    "depends": "VkPhysicalDeviceFeatures::geometryShader",
+                    "properties": {"VkPhysicalDeviceFragmentShadingRatePropertiesKHR": {"maxFragmentSizeAspectRatio": 2}}
+                }
+            }
+        }
+        issues = self.validator.validate_data({"test_profile.json": json_data}, [AnalyseBits.EXTENSIONS])
+        issues = [issue for issue in issues if "is not declared in the capability block" in issue]
+
+        self.assertEqual(len(issues), 3)
+        self.assertTrue(any("Structure 'VkPhysicalDeviceFragmentShadingRateFeaturesKHR' in capability block 'capabilities'" in issue for issue in issues))
+        self.assertTrue(any("Format 'VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT' in capability block 'capabilities'" in issue for issue in issues))
+        self.assertTrue(any("Structure 'VkPhysicalDeviceFragmentShadingRatePropertiesKHR' in capability block 'conditional'" in issue for issue in issues))
+
+        # Declaring the extensions in the capability blocks of the capabilities
+        json_data["capabilities"]["capabilities"]["extensions"] = {"VK_KHR_fragment_shading_rate": 1, "VK_EXT_4444_formats": 1}
+        json_data["capabilities"]["conditional"]["extensions"] = {"VK_KHR_fragment_shading_rate": 1}
+        issues = self.validator.validate_data({"test_profile.json": json_data}, [AnalyseBits.EXTENSIONS])
+        self.assertEqual([issue for issue in issues if "is not declared in the capability block" in issue], [])
+
+    def test_analyse_extensions_promoted_structures(self):
+        """
+        AnalyseBits.EXTENSIONS:
+        Verifies that the structure names are checked as vk.xml defines them, whatever the promotion of their extension:
+        the extension name of a promoted structure and the structure of an extension promoted without it require the
+        extension, the core name and the core aliases of a structure don't.
+        """
+        # 1. The extension name of a structure promoted to Vulkan 1.1 requires its extension in a Vulkan 1.1 profile
+        issues = self.analyse_feature_extensions("1.1.0", {}, {"VkPhysicalDeviceMultiviewFeaturesKHR": {"multiview": True}})
+        self.assertEqual(len(issues), 1)
+        self.assertIn("belongs to extension 'VK_KHR_multiview'", issues[0])
+        self.assertEqual(self.analyse_feature_extensions("1.1.0", {"VK_KHR_multiview": 1}, {"VkPhysicalDeviceMultiviewFeaturesKHR": {"multiview": True}}), [])
+
+        # 2. The core name and a core alias of a structure don't require an extension
+        self.assertEqual(self.analyse_feature_extensions("1.1.0", {}, {
+            "VkPhysicalDeviceMultiviewFeatures": {"multiview": True},
+            "VkPhysicalDeviceVariablePointerFeatures": {"variablePointers": True}
+        }), [])
+
+        # 3. VK_EXT_4444_formats was promoted to Vulkan 1.3 without its feature structure
+        issues = self.analyse_feature_extensions("1.3.0", {}, {"VkPhysicalDevice4444FormatsFeaturesEXT": {"formatA4R4G4B4": True}})
+        self.assertEqual(len(issues), 1)
+        self.assertIn("belongs to extension 'VK_EXT_4444_formats'", issues[0])
+        self.assertEqual(getattr(issues[0], "level", None), logging.ERROR)
+
+    def analyse_format_extensions(self, api_version: str, extensions: dict, formats: dict) -> list:
+        """Analyses the extensions of a profile defining the extensions and the formats, and returns the undeclared extension issues."""
+        block = {"formats": formats}
+        if extensions:
+            block["extensions"] = extensions
+        json_data = {
+            "$schema": "https://schema.khronos.org/vulkan/profiles-0.8.0-106.json#",
+            "profiles": {
+                "VP_TEST_profile": {"version": 1, "api-version": api_version, "capabilities": ["baseline"]}
+            },
+            "capabilities": {"baseline": block}
+        }
+        issues = self.validator.validate_data({"test_profile.json": json_data}, [AnalyseBits.EXTENSIONS])
+        return [issue for issue in issues if "is not declared in the capability block" in issue]
+
+    def test_analyse_extensions_formats(self):
+        """
+        AnalyseBits.EXTENSIONS:
+        Verifies detection when a format defined by an extension (VK_EXT_4444_formats, promoted to Vulkan 1.3)
+        is included without declaring the extension, by core name below Vulkan 1.3 and by extension name, with
+        the EXT suffix, whatever the Vulkan version.
+        """
+        format_properties = {"VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}}
+        core_name = "VK_FORMAT_A4R4G4B4_UNORM_PACK16"
+        extension_name = "VK_FORMAT_A4B4G4R4_UNORM_PACK16_EXT"
+        formats = {core_name: format_properties, extension_name: format_properties, "VK_FORMAT_R8_UNORM": format_properties}
+
+        # 1. Vulkan 1.2 without the extension: both names are undeclared
+        issues = self.analyse_format_extensions("1.2.0", {}, formats)
+        self.assertEqual(len(issues), 2)
+        self.assertTrue(all("belongs to extension 'VK_EXT_4444_formats'" in issue for issue in issues))
+        self.assertTrue(any(f"Format '{core_name}'" in issue for issue in issues))
+        self.assertEqual(getattr(issues[0], "level", None), logging.ERROR)
+
+        # 2. Vulkan 1.3 without the extension: the core name is declared, the extension name isn't
+        issues = self.analyse_format_extensions("1.3.0", {}, formats)
+        self.assertEqual(len(issues), 1)
+        self.assertIn(f"Format '{extension_name}'", issues[0])
+
+        # 3. With the extension: both names are declared
+        self.assertEqual(self.analyse_format_extensions("1.2.0", {"VK_EXT_4444_formats": 1}, formats), [])
+
+    def test_analyse_extensions_format_structures(self):
+        """
+        AnalyseBits.EXTENSIONS:
+        Verifies detection when a format structure defined by an extension (VkDrmFormatModifierPropertiesListEXT)
+        is included without declaring its defining extension (VK_EXT_image_drm_format_modifier).
+        """
+        formats = {
+            "VK_FORMAT_R8G8B8A8_UNORM": {
+                "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]},
+                "VkDrmFormatModifierPropertiesListEXT": {"drmFormatModifierCount": 0}
+            }
+        }
+
+        issues = self.analyse_format_extensions("1.3.0", {}, formats)
+        self.assertEqual(len(issues), 1)
+        self.assertIn("Structure 'VkDrmFormatModifierPropertiesListEXT' of format 'VK_FORMAT_R8G8B8A8_UNORM'", issues[0])
+        self.assertIn("belongs to extension 'VK_EXT_image_drm_format_modifier'", issues[0])
+
+        self.assertEqual(self.analyse_format_extensions("1.3.0", {"VK_EXT_image_drm_format_modifier": 1}, formats), [])
+
     def test_analyse_aliases(self):
         """
         AnalyseBits.ALIASES:
