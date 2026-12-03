@@ -56,6 +56,7 @@ add_vulkan_python_test(VkProfiles_TestCombineFormatPNext           test_combine_
 add_vulkan_python_test(VkProfiles_TestCombineIntersection          test_combine_intersection.py)
 add_vulkan_python_test(VkProfiles_TestCombineUnion                 test_combine_union.py)
 add_vulkan_python_test(VkProfiles_TestCombineLimittype             test_combine_limittype.py)
+add_vulkan_python_test(VkProfiles_TestMinimumRequirements          test_minimum_requirements.py)
 add_vulkan_python_test(VkProfiles_TestTransformPullExts            test_transform_pull_caps_exts.py)
 add_vulkan_python_test(VkProfiles_TestTransformPullCapsCore10      test_transform_pull_caps_core10.py)
 add_vulkan_python_test(VkProfiles_TestTransformPullCapsCore11      test_transform_pull_caps_core11.py)
