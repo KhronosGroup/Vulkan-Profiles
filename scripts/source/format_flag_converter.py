@@ -53,9 +53,13 @@ def isFormatStructValid(vk: VulkanObject, struct_name: str, version: VK_VERSION,
     if struct_name == "VkFormatProperties":
         return True
 
-    if struct_name in ("VkFormatProperties3", "VkFormatProperties3KHR"):
+    if struct_name == "VkFormatProperties3":
         if version >= VK_VERSION.V1_3:
             return True
+        return "VK_KHR_format_feature_flags2" in enabled_exts
+
+    # The extension name of VkFormatProperties3 requires its extension, even from Vulkan 1.3
+    if struct_name == "VkFormatProperties3KHR":
         return "VK_KHR_format_feature_flags2" in enabled_exts
 
     if struct_name == "VkFormatProperties4KHR":

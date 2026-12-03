@@ -228,7 +228,11 @@ class TestValidateWorkarounds(unittest.TestCase):
         self.assertEqual(apply_unknown_extensions_workaround(self.vk, report), [])
 
     def test_undeclared_extension_structures_workaround(self):
-        """The extension structures whose extension the block doesn't declare are removed, and the declared, promoted and core structures are kept."""
+        """
+        The extension structures whose extension the block doesn't declare are removed, and the declared and core
+        structures are kept. The extension name of a structure promoted to core, e.g. with the KHR suffix, requires its
+        extension: the core structure is named without the suffix.
+        """
         report = {
             "profiles": {
                 "VP_GPUINFO_test": {"version": 1, "api-version": "1.3.0", "capabilities": ["device"]}
@@ -245,6 +249,7 @@ class TestValidateWorkarounds(unittest.TestCase):
                         "VkPhysicalDeviceHostImageCopyPropertiesEXT": {"copySrcLayoutCount": 0},
                         "VkPhysicalDeviceMaintenance5PropertiesKHR": {"depthStencilSwizzleOneSupport": True},
                         "VkPhysicalDeviceMaintenance4PropertiesKHR": {"maxBufferSize": 1024},
+                        "VkPhysicalDeviceMaintenance4Properties": {"maxBufferSize": 1024},
                         "VkPhysicalDeviceVulkan12Properties": {"driverID": "VK_DRIVER_ID_MESA_RADV"}
                     }
                 }
@@ -252,15 +257,19 @@ class TestValidateWorkarounds(unittest.TestCase):
         }
         changes = apply_undeclared_extension_structures_workaround(self.vk, report)
 
-        self.assertEqual(len(changes), 3)
+        # VK_KHR_maintenance4 is promoted to Vulkan 1.3, VkPhysicalDeviceMaintenance4PropertiesKHR still requires it
+        self.assertEqual(len(changes), 4)
         block = report["capabilities"]["device"]
         self.assertEqual(list(block["features"].keys()), ["VkPhysicalDeviceMaintenance5FeaturesKHR"])
-        self.assertEqual(list(block["properties"].keys()), ["VkPhysicalDeviceMaintenance5PropertiesKHR", "VkPhysicalDeviceMaintenance4PropertiesKHR", "VkPhysicalDeviceVulkan12Properties"])
+        self.assertEqual(list(block["properties"].keys()), ["VkPhysicalDeviceMaintenance5PropertiesKHR", "VkPhysicalDeviceMaintenance4Properties", "VkPhysicalDeviceVulkan12Properties"])
 
-        # VK_EXT_host_image_copy is promoted to Vulkan 1.4
+        # VK_EXT_host_image_copy is promoted to Vulkan 1.4: the core structure is kept, its extension name is removed
         report["profiles"]["VP_GPUINFO_test"]["api-version"] = "1.4.0"
+        block["properties"]["VkPhysicalDeviceHostImageCopyProperties"] = {"copySrcLayoutCount": 0}
         block["properties"]["VkPhysicalDeviceHostImageCopyPropertiesEXT"] = {"copySrcLayoutCount": 0}
-        self.assertEqual(apply_undeclared_extension_structures_workaround(self.vk, report), [])
+        self.assertEqual(len(apply_undeclared_extension_structures_workaround(self.vk, report)), 1)
+        self.assertIn("VkPhysicalDeviceHostImageCopyProperties", block["properties"])
+        self.assertNotIn("VkPhysicalDeviceHostImageCopyPropertiesEXT", block["properties"])
 
     def test_mismatching_aliases_workaround(self):
         """The aliased property members with mismatching values are set to their least capable value, and the 'exact' and 'noauto' members are ignored."""

@@ -35,7 +35,7 @@
   - `enums-as-numbers`: convert to enum value names the extension enum values written as numbers
   - `null-arrays`: convert to empty arrays the pointer arrays that `vulkaninfo --json` writes as `"NULL"`
   - `unknown-extensions`: remove the extensions unknown to the Vulkan registry, such as the private extensions listed by `vulkaninfo --json`
-  - `undeclared-extension-structures`: remove the extension structures whose extension isn't declared in the capability block nor promoted to the profile API version
+  - `undeclared-extension-structures`: remove the extension structures whose extension isn't declared in the capability block, including the extension name of a structure promoted to core, e.g. with the `KHR` suffix
   - `mismatching-aliases`: set the properties whose value differs between aliased structures to their least capable value, and with `mismatching-aliases-extra` the `exact` boolean properties to `false`
   - `unsupported-feature-properties`: set the properties of the unsupported features to their value for the devices not supporting the feature
 - Set the Profiles layer features and properties the profiles don't define to the Vulkan specification requirements with the `DEFAULT_FEATURE_VALUES_SPECIFICATION` value of the `default_feature_values` setting and the new `default_property_values` setting
@@ -56,6 +56,14 @@
 - Use the Vulkan core requirement, or the least capable value when an input profile is below it, for the properties whose values `vkprofiles combine --mode union` and `--mode intersection` can't combine, instead of removing them
 
 ### Fixes:
+- Report the formats and the format structures whose extension isn't declared with `vkprofiles validate --analyse extensions`, including the extension name of a format promoted to core, e.g. with the `EXT` suffix
+- Remove the formats of the unratified extensions with `vkprofiles transform --strip unratified`, including the extension name of a format promoted to core
+- Remove the feature and property structures, the formats and the format structures of the extensions `vkprofiles combine` removes, and keep a common extension in a `--mode difference` output when the capabilities it defines differ
+- Merge the formats defined by several names, e.g. `VK_FORMAT_A4R4G4B4_UNORM_PACK16` and `VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT`, with `vkprofiles transform --strip duplication`
+- Check the structure names as `vk.xml` defines them in `vkprofiles validate --analyse extensions`, `transform --strip unratified`, `combine` and the `undeclared-extension-structures` workaround: the extension name of a structure promoted to core, e.g. `VkPhysicalDeviceMultiviewFeaturesKHR`, and the structure of an extension promoted without it, e.g. `VkPhysicalDevice4444FormatsFeaturesEXT`, require their extension
+- Check that the capability block defining a capability declares its extension in `vkprofiles validate --analyse extensions`, and declare it in the capability blocks with a `depends` condition of `vkprofiles combine`
+- Fix `vkprofiles transform --pull aliases` adding the extension aliases of the structures, e.g. with the `KHR` suffix, to capability blocks not declaring the extension, and `VkFormatProperties3KHR` to Vulkan 1.3 profiles not declaring `VK_KHR_format_feature_flags2`
+- Fix `vkprofiles combine --mode intersection` keeping the extensions of the other input profiles when an input profile has no extensions
 - Fix `vkprofiles validate` exiting with success when a profiles file fails the schema validation: the schema errors are reported at error level and the command fails, also when `--validate` is used by the other commands
 - Fix `vkprofiles min-api-version evaluate` missing schemas when the Khronos-Schemas `vulkan` directory has more than 1,000 files: the schemas are listed with the GitHub Git Trees API and only the newest schema revision of each Vulkan header version is downloaded
 - Fix the Profiles layer not synchronizing the core `VkPhysicalDeviceProtectedMemoryFeatures` and `VkPhysicalDeviceShaderDrawParametersFeatures` with `VkPhysicalDeviceVulkan11Features`, like the structures promoted from an extension

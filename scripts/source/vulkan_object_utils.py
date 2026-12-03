@@ -383,22 +383,158 @@ def is_extension_struct_name(vk: VulkanObject, struct_name: str) -> bool:
 
 def getUndeclaredStructExtension(vk: VulkanObject, struct_name: str, api_version: VK_VERSION, enabled_exts: set[str]) -> str | None:
     """
-    Returns the extension defining the extension structure struct_name when none of its defining extensions is in
-    enabled_exts or promoted to a Vulkan version up to api_version, or None when the structure is declared.
+    Returns the extension defining the extension structure struct_name when none of the extensions defining this
+    structure name is in enabled_exts, or None when the structure is declared. The structure names are defined as
+    vk.xml requires them:
+    - A core structure, required by a Vulkan version, is declared, getStructCoreVersion() checks its Vulkan version.
+    - An alias of a core structure, e.g. VkPhysicalDeviceVariablePointerFeatures, is declared from this Vulkan version.
+    - The extension name of a structure, e.g. VkPhysicalDeviceMultiviewFeaturesKHR, requires its extension, even when
+      the extension was promoted to core at or below api_version: the core structure has a name without the suffix.
+    - The structure of an extension promoted without it, e.g. VkPhysicalDevice4444FormatsFeaturesEXT, isn't core and
+      always requires its extension.
     """
-    if not is_extension_struct_name(vk, struct_name):
+    struct_obj = vk.structs.get(struct_name)
+    if struct_obj is not None:
+        if any(requirement.startswith('VK_VERSION_') for requirement in (struct_obj.definingRequirements or {})):
+            return None
+    else:
+        for requirement in getattr(vk, 'aliasTypeRequirements', {}).get(struct_name, {}):
+            version = VK_VERSION.from_string(requirement)
+            if version != VK_VERSION.NONE and api_version >= version:
+                return None
+
+    def_exts = getStructNameDefiningExtensions(vk, struct_name)
+    if not def_exts or any(ext_name in enabled_exts for ext_name in def_exts):
         return None
-    def_exts = sorted(getStructDefiningExtensions(vk, struct_name))
+    return def_exts[0]
+
+
+def getStructNameDefiningExtensions(vk: VulkanObject, struct_name: str) -> list[str]:
+    """
+    Returns the extensions defining the structure name struct_name, sorted: the extensions of a structure for its
+    name, the extensions requiring an alias of a structure for the alias.
+    """
+    struct_obj = vk.structs.get(struct_name)
+    if struct_obj is not None:
+        def_exts = set(struct_obj.extensions or []) | set((struct_obj.definingRequirements or {}).keys())
+    else:
+        def_exts = set(getattr(vk, 'aliasTypeRequirements', {}).get(struct_name, {}).keys())
+    return sorted(ext_name for ext_name in def_exts if ext_name in vk.extensions)
+
+
+def getCapabilityDefiningExtensions(vk: VulkanObject, path: tuple[str, ...]) -> list[str]:
+    """
+    Returns the extensions defining a capability of a capability block, by its path as getUndeclaredCapabilities()
+    returns it: a format ('formats', format), or a structure ('features', struct), ('formats', format, struct).
+    """
+    if path[0] == 'formats' and len(path) == 2:
+        return getFormatDefiningExtensions(vk, path[1])[0]
+    return getStructNameDefiningExtensions(vk, path[-1])
+
+
+_format_names_cache: dict[int, dict[str, tuple[list[str], str, list[str]]]] = {}
+
+
+def _getFormatNames(vk: VulkanObject) -> dict[str, tuple[list[str], str, list[str]]]:
+    """Returns, by format name and alias, the defining extensions, the name and the aliases of each VkFormat format."""
+    formats = _format_names_cache.get(id(vk))
+    if formats is None:
+        formats = {}
+        vk_format = vk.enums.get('VkFormat')
+        for field in (vk_format.fields if vk_format else []):
+            entry = (sorted(field.extensions or []), field.name, list(field.aliases or []))
+            formats[field.name] = entry
+            for alias in field.aliases or []:
+                formats[alias] = entry
+        _format_names_cache[id(vk)] = formats
+    return formats
+
+
+def getFormatDefiningExtensions(vk: VulkanObject, format_name: str) -> tuple[list[str], bool]:
+    """
+    Returns the extensions defining the format format_name, and whether format_name is the alias of the format. The
+    formats of Vulkan 1.0 and the unknown formats have no defining extensions. The format of an extension promoted to
+    core is named without the extension suffix, its alias is the extension name of the format, e.g. with the EXT suffix.
+    """
+    entry = _getFormatNames(vk).get(format_name)
+    if entry is None:
+        return [], False
+    def_exts, name, _ = entry
+    return list(def_exts), name != format_name
+
+
+def getFormatAliasNames(vk: VulkanObject, format_name: str) -> list[str]:
+    """Returns all the names of the format format_name, its name followed by its aliases, or [format_name] for an unknown format."""
+    entry = _getFormatNames(vk).get(format_name)
+    if entry is None:
+        return [format_name]
+    _, name, aliases = entry
+    return [name] + aliases
+
+
+def getFormatPreferredName(vk: VulkanObject, format_name: str, api_version: VK_VERSION) -> str:
+    """
+    Returns the name a profile targeting api_version should use for the format format_name: the vk.xml name of the
+    format, or, when it is the core name of a format promoted to core above api_version, its extension name.
+    """
+    names = getFormatAliasNames(vk, format_name)
+    if len(names) == 1:
+        return names[0]
+    def_exts, _ = getFormatDefiningExtensions(vk, names[0])
+    promoted_versions = [
+        VK_VERSION.from_string(target)
+        for ext_name in def_exts for target in getExtensionPromotedTo(vk, ext_name)
+    ]
+    promoted_versions = [version for version in promoted_versions if version != VK_VERSION.NONE]
+    if promoted_versions and not any(api_version >= version for version in promoted_versions):
+        return names[1]
+    return names[0]
+
+
+def getUndeclaredFormatExtension(vk: VulkanObject, format_name: str, api_version: VK_VERSION, enabled_exts: set[str]) -> str | None:
+    """
+    Returns the extension defining the format format_name when none of its defining extensions is in enabled_exts and
+    format_name isn't the core name of the format at api_version, or None when the format is declared. The extension
+    name of a format promoted to core, e.g. with the EXT suffix, requires its extension.
+    """
+    def_exts, is_alias = getFormatDefiningExtensions(vk, format_name)
     if not def_exts:
         return None
     for ext_name in def_exts:
         if ext_name in enabled_exts:
             return None
+        if is_alias:
+            continue
         for promoted_target in getExtensionPromotedTo(vk, ext_name):
             promoted_version = VK_VERSION.from_string(promoted_target)
             if promoted_version != VK_VERSION.NONE and api_version >= promoted_version:
                 return None
     return def_exts[0]
+
+
+def getUndeclaredCapabilities(vk: VulkanObject, block: dict, api_version: VK_VERSION, enabled_exts: set[str]) -> list[tuple[tuple[str, ...], str]]:
+    """
+    Returns the capabilities of a capability block whose defining extension isn't declared in enabled_exts nor core at
+    api_version, as (path, extension): the feature and property structures ('features', struct), ('properties', struct),
+    the formats ('formats', format) and the structures of the formats ('formats', format, struct).
+    """
+    undeclared = []
+    for category in ('features', 'properties'):
+        for struct_name in (block.get(category) or {}):
+            ext_name = getUndeclaredStructExtension(vk, struct_name, api_version, enabled_exts)
+            if ext_name is not None:
+                undeclared.append(((category, struct_name), ext_name))
+
+    for format_name, format_structs in (block.get('formats') or {}).items():
+        ext_name = getUndeclaredFormatExtension(vk, format_name, api_version, enabled_exts)
+        if ext_name is not None:
+            undeclared.append((('formats', format_name), ext_name))
+            continue
+        for struct_name in (format_structs if isinstance(format_structs, dict) else {}):
+            ext_name = getUndeclaredStructExtension(vk, struct_name, api_version, enabled_exts)
+            if ext_name is not None:
+                undeclared.append((('formats', format_name, struct_name), ext_name))
+    return undeclared
 
 
 def getStructCoreVersion(vk: VulkanObject, struct_name: str) -> VK_VERSION:

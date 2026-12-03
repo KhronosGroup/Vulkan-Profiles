@@ -67,7 +67,9 @@ def pull_aliases_capabilities_block(
     block_exts = set(ext_block.keys()) if isinstance(ext_block, dict) else set(ext_block)
     inherited_exts = set(inherited_caps.get("extensions", {}).keys())
 
-    enabled_exts = profile_enabled_exts if profile_enabled_exts is not None else (block_exts | inherited_exts)
+    # A capability defined by an extension requires the capability block defining it to declare the extension: only
+    # the aliases of the extensions the block declares, or of the core versions of the profile, are pulled
+    enabled_exts = set(block_exts)
     if ignore_unratified:
         enabled_exts = {ext for ext in enabled_exts if ext in vk.extensions and vk.extensions[ext].ratified}
 
@@ -208,10 +210,8 @@ def pull_inherited_aliases_profile(
             continue
 
         inherited_caps = collect_required_profiles_capabilities_recursive(json_files_dict, [required_profile_name])
-        profile_caps = collect_profile_capabilities(json_files_dict, json_file_data, profile_obj)
-        enabled_exts = set(profile_caps.get("extensions", {}).keys())
-        if ignore_unratified:
-            enabled_exts = {ext for ext in enabled_exts if ext in vk.extensions and vk.extensions[ext].ratified}
+        # The transition block declares no extension: only the core aliases of the profile Vulkan version are pulled
+        enabled_exts = set()
 
         inherited_aliases = {}
         for category in ("features", "properties"):
