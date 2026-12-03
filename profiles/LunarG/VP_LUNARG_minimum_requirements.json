@@ -514,6 +514,171 @@
                 }
             }
         },
+        "vulkan10dependent_shaderImageGatherExtended": {
+            "depends": "VkPhysicalDeviceFeatures::shaderImageGatherExtended",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "minTexelGatherOffset": -8,
+                        "maxTexelGatherOffset": 7
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_sparseBinding": {
+            "depends": "VkPhysicalDeviceFeatures::sparseBinding",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "sparseAddressSpaceSize": 2147483648
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_tessellationShader": {
+            "depends": "VkPhysicalDeviceFeatures::tessellationShader",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxTessellationGenerationLevel": 64,
+                        "maxTessellationPatchSize": 32,
+                        "maxTessellationControlPerVertexInputComponents": 64,
+                        "maxTessellationControlPerVertexOutputComponents": 64,
+                        "maxTessellationControlPerPatchOutputComponents": 120,
+                        "maxTessellationControlTotalOutputComponents": 2048,
+                        "maxTessellationEvaluationInputComponents": 64,
+                        "maxTessellationEvaluationOutputComponents": 64
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_geometryShader": {
+            "depends": "VkPhysicalDeviceFeatures::geometryShader",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxGeometryShaderInvocations": 32,
+                        "maxGeometryInputComponents": 64,
+                        "maxGeometryOutputComponents": 64,
+                        "maxGeometryOutputVertices": 256,
+                        "maxGeometryTotalOutputComponents": 1024
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_dualSrcBlend": {
+            "depends": "VkPhysicalDeviceFeatures::dualSrcBlend",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxFragmentDualSrcAttachments": 1
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_fullDrawIndexUint32": {
+            "depends": "VkPhysicalDeviceFeatures::fullDrawIndexUint32",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxDrawIndexedIndexValue": 4294967295
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_multiDrawIndirect": {
+            "depends": "VkPhysicalDeviceFeatures::multiDrawIndirect",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxDrawIndirectCount": 65535
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_samplerAnisotropy": {
+            "depends": "VkPhysicalDeviceFeatures::samplerAnisotropy",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxSamplerAnisotropy": 16.0
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_multiViewport": {
+            "depends": "VkPhysicalDeviceFeatures::multiViewport",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxViewports": 16
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_sampleRateShading": {
+            "depends": "VkPhysicalDeviceFeatures::sampleRateShading",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "minInterpolationOffset": -0.5,
+                        "maxInterpolationOffset": 0.4375,
+                        "subPixelInterpolationOffsetBits": 4
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_shaderClipDistance": {
+            "depends": "VkPhysicalDeviceFeatures::shaderClipDistance",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxClipDistances": 8
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_shaderCullDistance": {
+            "depends": "VkPhysicalDeviceFeatures::shaderCullDistance",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "maxCullDistances": 8,
+                        "maxCombinedClipAndCullDistances": 8
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_largePoints": {
+            "depends": "VkPhysicalDeviceFeatures::largePoints",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "pointSizeRange": [ 1.0, 63.0 ]
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_wideLines": {
+            "depends": "VkPhysicalDeviceFeatures::wideLines",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "lineWidthRange": [ 1.0, 7.0 ]
+                    }
+                }
+            }
+        },
+        "vulkan10dependent_shaderStorageImageMultisample": {
+            "depends": "VkPhysicalDeviceFeatures::shaderStorageImageMultisample",
+            "properties": {
+                "VkPhysicalDeviceProperties": {
+                    "limits": {
+                        "storageImageSampleCounts": [ "VK_SAMPLE_COUNT_1_BIT", "VK_SAMPLE_COUNT_4_BIT" ]
+                    }
+                }
+            }
+        },
         "vulkan11requirements": {
             "features": {
                 "VkPhysicalDeviceMultiviewFeatures": {
@@ -867,6 +1032,22 @@
                 }
             }
         },
+        "vulkan11dependent_uniformAndStorageBuffer16BitAccess": {
+            "depends": "VkPhysicalDevice16BitStorageFeatures::uniformAndStorageBuffer16BitAccess",
+            "features": {
+                "VkPhysicalDevice16BitStorageFeatures": {
+                    "storageBuffer16BitAccess": true
+                }
+            }
+        },
+        "vulkan11dependent_VK_KHR_shader_draw_parameters": {
+            "depends": "VK_KHR_shader_draw_parameters",
+            "features": {
+                "VkPhysicalDeviceShaderDrawParametersFeatures": {
+                    "shaderDrawParameters": true
+                }
+            }
+        },
         "vulkan12requirements": {
             "features": {
                 "VkPhysicalDeviceVulkan12Features": {
@@ -927,6 +1108,115 @@
                     "filterMinmaxImageComponentMapping": false,
                     "maxTimelineSemaphoreValueDifference": 2147483647,
                     "framebufferIntegerColorSampleCounts": [ "VK_SAMPLE_COUNT_1_BIT" ]
+                }
+            }
+        },
+        "vulkan12dependent_VK_KHR_sampler_mirror_clamp_to_edge": {
+            "depends": "VK_KHR_sampler_mirror_clamp_to_edge",
+            "features": {
+                "VkPhysicalDeviceVulkan12Features": {
+                    "samplerMirrorClampToEdge": true
+                }
+            }
+        },
+        "vulkan12dependent_VK_KHR_draw_indirect_count": {
+            "depends": "VK_KHR_draw_indirect_count",
+            "features": {
+                "VkPhysicalDeviceVulkan12Features": {
+                    "drawIndirectCount": true
+                }
+            }
+        },
+        "vulkan12dependent_uniformAndStorageBuffer8BitAccess": {
+            "depends": "VkPhysicalDeviceVulkan12Features::uniformAndStorageBuffer8BitAccess",
+            "features": {
+                "VkPhysicalDeviceVulkan12Features": {
+                    "storageBuffer8BitAccess": true
+                }
+            }
+        },
+        "vulkan12dependent_shaderSharedInt64Atomics_or_shaderBufferInt64Atomics": {
+            "depends": "VkPhysicalDeviceVulkan12Features::shaderSharedInt64Atomics,VkPhysicalDeviceVulkan12Features::shaderBufferInt64Atomics",
+            "features": {
+                "VkPhysicalDeviceFeatures": {
+                    "shaderInt64": true
+                }
+            }
+        },
+        "vulkan12dependent_VK_EXT_descriptor_indexing": {
+            "depends": "VK_EXT_descriptor_indexing",
+            "features": {
+                "VkPhysicalDeviceVulkan12Features": {
+                    "descriptorIndexing": true
+                }
+            }
+        },
+        "vulkan12dependent_descriptorIndexing": {
+            "depends": "VkPhysicalDeviceVulkan12Features::descriptorIndexing",
+            "features": {
+                "VkPhysicalDeviceFeatures": {
+                    "shaderSampledImageArrayDynamicIndexing": true,
+                    "shaderStorageBufferArrayDynamicIndexing": true
+                },
+                "VkPhysicalDeviceVulkan12Features": {
+                    "shaderUniformTexelBufferArrayDynamicIndexing": true,
+                    "shaderStorageTexelBufferArrayDynamicIndexing": true,
+                    "shaderSampledImageArrayNonUniformIndexing": true,
+                    "shaderStorageBufferArrayNonUniformIndexing": true,
+                    "shaderUniformTexelBufferArrayNonUniformIndexing": true,
+                    "descriptorBindingSampledImageUpdateAfterBind": true,
+                    "descriptorBindingStorageImageUpdateAfterBind": true,
+                    "descriptorBindingStorageBufferUpdateAfterBind": true,
+                    "descriptorBindingUniformTexelBufferUpdateAfterBind": true,
+                    "descriptorBindingStorageTexelBufferUpdateAfterBind": true,
+                    "descriptorBindingUpdateUnusedWhilePending": true,
+                    "descriptorBindingPartiallyBound": true,
+                    "runtimeDescriptorArray": true
+                }
+            },
+            "properties": {
+                "VkPhysicalDeviceVulkan12Properties": {
+                    "maxUpdateAfterBindDescriptorsInAllPools": 500000,
+                    "maxPerStageDescriptorUpdateAfterBindSamplers": 500000,
+                    "maxPerStageDescriptorUpdateAfterBindUniformBuffers": 12,
+                    "maxPerStageDescriptorUpdateAfterBindStorageBuffers": 500000,
+                    "maxPerStageDescriptorUpdateAfterBindSampledImages": 500000,
+                    "maxPerStageDescriptorUpdateAfterBindStorageImages": 500000,
+                    "maxPerStageDescriptorUpdateAfterBindInputAttachments": 4,
+                    "maxPerStageUpdateAfterBindResources": 500000,
+                    "maxDescriptorSetUpdateAfterBindSamplers": 500000,
+                    "maxDescriptorSetUpdateAfterBindUniformBuffers": 72,
+                    "maxDescriptorSetUpdateAfterBindUniformBuffersDynamic": 8,
+                    "maxDescriptorSetUpdateAfterBindStorageBuffers": 500000,
+                    "maxDescriptorSetUpdateAfterBindStorageBuffersDynamic": 4,
+                    "maxDescriptorSetUpdateAfterBindSampledImages": 500000,
+                    "maxDescriptorSetUpdateAfterBindStorageImages": 500000,
+                    "maxDescriptorSetUpdateAfterBindInputAttachments": 4
+                }
+            }
+        },
+        "vulkan12dependent_VK_EXT_shader_viewport_index_layer": {
+            "depends": "VK_EXT_shader_viewport_index_layer",
+            "features": {
+                "VkPhysicalDeviceVulkan12Features": {
+                    "shaderOutputViewportIndex": true,
+                    "shaderOutputLayer": true
+                }
+            }
+        },
+        "vulkan12dependent_VK_EXT_sampler_filter_minmax": {
+            "depends": "VK_EXT_sampler_filter_minmax",
+            "features": {
+                "VkPhysicalDeviceVulkan12Features": {
+                    "samplerFilterMinmax": true
+                }
+            }
+        },
+        "vulkan12dependent_samplerFilterMinmax": {
+            "depends": "VkPhysicalDeviceVulkan12Features::samplerFilterMinmax",
+            "properties": {
+                "VkPhysicalDeviceVulkan12Properties": {
+                    "filterMinmaxSingleComponentFormats": true
                 }
             }
         },
@@ -994,6 +1284,14 @@
                     "integerDotProductAccumulatingSaturating64BitSignedAccelerated": false,
                     "integerDotProductAccumulatingSaturating64BitMixedSignednessAccelerated": false,
                     "maxBufferSize": 1073741824
+                }
+            }
+        },
+        "vulkan13dependent_VK_EXT_descriptor_indexing_or_descriptorIndexing": {
+            "depends": "VK_EXT_descriptor_indexing,VkPhysicalDeviceVulkan12Features::descriptorIndexing",
+            "features": {
+                "VkPhysicalDeviceVulkan13Features": {
+                    "descriptorBindingInlineUniformBlockUpdateAfterBind": true
                 }
             }
         },
@@ -1309,44 +1607,44 @@
     },
     "profiles": {
         "VP_LUNARG_minimum_requirements_1_0": {
-            "version": 3,
+            "version": 4,
             "api-version": "1.0.3",
             "label": "Vulkan 1.0 Minimum Requirements",
             "description": "Vulkan 1.0 Minimum Requirements.",
-            "capabilities": [ "vulkan10requirements" ]
+            "capabilities": [ "vulkan10requirements", "vulkan10dependent_shaderImageGatherExtended", "vulkan10dependent_sparseBinding", "vulkan10dependent_tessellationShader", "vulkan10dependent_geometryShader", "vulkan10dependent_dualSrcBlend", "vulkan10dependent_fullDrawIndexUint32", "vulkan10dependent_multiDrawIndirect", "vulkan10dependent_samplerAnisotropy", "vulkan10dependent_multiViewport", "vulkan10dependent_sampleRateShading", "vulkan10dependent_shaderClipDistance", "vulkan10dependent_shaderCullDistance", "vulkan10dependent_largePoints", "vulkan10dependent_wideLines", "vulkan10dependent_shaderStorageImageMultisample" ]
         },
         "VP_LUNARG_minimum_requirements_1_1": {
-            "version": 3,
+            "version": 4,
             "api-version": "1.1.70",
             "label": "Vulkan 1.1 Minimum Requirements",
             "description": "Vulkan 1.1 Minimum Requirements.",
-            "capabilities": [ "vulkan11requirements" ],
+            "capabilities": [ "vulkan11requirements", "vulkan11dependent_uniformAndStorageBuffer16BitAccess", "vulkan11dependent_VK_KHR_shader_draw_parameters" ],
             "profiles": [
                 "VP_LUNARG_minimum_requirements_1_0"
             ]
         },
         "VP_LUNARG_minimum_requirements_1_2": {
-            "version": 3,
+            "version": 4,
             "api-version": "1.2.131",
             "label": "Vulkan 1.2 Minimum Requirements",
             "description": "Vulkan 1.2 Minimum Requirements.",
-            "capabilities": [ "vulkan12requirements" ],
+            "capabilities": [ "vulkan12requirements", "vulkan12dependent_VK_KHR_sampler_mirror_clamp_to_edge", "vulkan12dependent_VK_KHR_draw_indirect_count", "vulkan12dependent_uniformAndStorageBuffer8BitAccess", "vulkan12dependent_shaderSharedInt64Atomics_or_shaderBufferInt64Atomics", "vulkan12dependent_VK_EXT_descriptor_indexing", "vulkan12dependent_descriptorIndexing", "vulkan12dependent_VK_EXT_shader_viewport_index_layer", "vulkan12dependent_VK_EXT_sampler_filter_minmax", "vulkan12dependent_samplerFilterMinmax" ],
             "profiles": [
                 "VP_LUNARG_minimum_requirements_1_1"
             ]
         },
         "VP_LUNARG_minimum_requirements_1_3": {
-            "version": 3,
+            "version": 4,
             "api-version": "1.3.204",
             "label": "Vulkan 1.3 Minimum Requirements",
             "description": "Vulkan 1.3 Minimum Requirements.",
-            "capabilities": [ "vulkan13requirements" ],
+            "capabilities": [ "vulkan13requirements", "vulkan13dependent_VK_EXT_descriptor_indexing_or_descriptorIndexing" ],
             "profiles": [
                 "VP_LUNARG_minimum_requirements_1_2"
             ]
         },
         "VP_LUNARG_minimum_requirements_1_4": {
-            "version": 4,
+            "version": 5,
             "api-version": "1.4.304",
             "label": "Vulkan 1.4 Minimum Requirements",
             "description": "Vulkan 1.4 Minimum Requirements.",
@@ -1364,6 +1662,12 @@
         }
     },
     "history": [
+        {
+            "revision": 7,
+            "date": "2026-12-04",
+            "author": "Christophe Riccio",
+            "comment": "Require the Vulkan 1.0, 1.1, 1.2 and 1.3 requirements of the devices supporting a capability the Vulkan version doesn't require, using capability block 'depends' conditions"
+        },
         {
             "revision": 6,
             "date": "2026-12-01",
