@@ -42,7 +42,8 @@ from source.profiles_json_utils import (
 from source.format_flag_converter import (
     FormatFeatureFlagConverter,
     FORMAT_FEATURES_STRUCTS,
-    FORMAT_PROPERTIES_2_STRUCTS
+    FORMAT_PROPERTIES_2_STRUCTS,
+    isFormatStructValid
 )
 from source.transform_utils import (
     PullBits,
@@ -191,7 +192,8 @@ def pull_inherited_aliases_profile(
     For a profile requiring profiles with a lower Vulkan version, pulls the aliases of the supported
     required profiles capabilities which only exist with the profile Vulkan version, e.g. the
     VkPhysicalDeviceVulkan11Features::multiview alias of a Vulkan 1.1 required profile
-    VkPhysicalDeviceMultiviewFeatures::multiview, for a Vulkan 1.2 profile. The aliases are added to the
+    VkPhysicalDeviceMultiviewFeatures::multiview, for a Vulkan 1.2 profile, or the VkFormatProperties3 format
+    features of a Vulkan 1.2 required profile VkFormatProperties format, for a Vulkan 1.3 profile. The aliases are added to the
     '<required profile>_to_vulkan<version>' transition block of the profile, even when the profile defines
     the same members: the transition block expresses all the required profiles requirements with the profile
     Vulkan version, and the requirements of the profile are combined with them.
@@ -240,6 +242,37 @@ def pull_inherited_aliases_profile(
                             target_members[alias.member] = merge_capability_value(alias.member, target_members[alias.member], val)
                         else:
                             target_members[alias.member] = copy.deepcopy(val)
+
+        # The format features of the inherited formats are also expressed by the format structures which only exist
+        # with the profile Vulkan version, e.g. VkFormatProperties3 for a Vulkan 1.3 profile requiring a Vulkan 1.2
+        # profile
+        flag_converter = None
+        for format_name, structs_dict in inherited_caps.get("formats", {}).items():
+            if not isinstance(structs_dict, dict):
+                continue
+            for src_struct_name, members_dict in structs_dict.items():
+                if not isinstance(members_dict, dict):
+                    continue
+                if src_struct_name in FORMAT_PROPERTIES_2_STRUCTS:
+                    # VkFormatProperties2[KHR] wraps the VkFormatProperties data in its formatProperties member
+                    src_struct_name = "VkFormatProperties"
+                    members_dict = members_dict.get("formatProperties", {})
+                if src_struct_name not in FORMAT_FEATURES_STRUCTS:
+                    continue
+                # The members without format features are not requirements
+                members_dict = {member: val for member, val in members_dict.items() if val}
+                if not members_dict:
+                    continue
+
+                if flag_converter is None:
+                    flag_converter = FormatFeatureFlagConverter(vk)
+                expanded = flag_converter.expand_format_struct(vk, src_struct_name, members_dict, version, enabled_exts)
+                for target_struct, target_members in expanded.items():
+                    if isFormatStructValid(vk, target_struct, required_version, enabled_exts):
+                        continue
+                    target = inherited_aliases.setdefault("formats", {}).setdefault(format_name, {}).setdefault(target_struct, {})
+                    for member, val in target_members.items():
+                        target[member] = merge_capability_value(member, target.get(member), val)
 
         if not inherited_aliases:
             continue
