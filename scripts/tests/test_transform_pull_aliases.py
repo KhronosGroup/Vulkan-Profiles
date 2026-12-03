@@ -774,6 +774,119 @@ class TestConvertPullAliases(unittest.TestCase):
         # 3. The transition block MUST be added even when every supported inherited alias is defined by the profile
         self.assertEqual(data["profiles"]["VP_TEST_profile_c"]["capabilities"], ["VP_TEST_profile_a_to_vulkan12", "block_c"])
 
+    def test_pull_inherited_aliases_formats(self):
+        """
+        Verifies that pulling the aliases of the formats inherited from a lower Vulkan version required profile
+        pulls their VkFormatProperties3 format features into the transition block of a Vulkan 1.3 profile, merging
+        the formats of the required profiles, while a profile with the same Vulkan version gets no transition block.
+        """
+        original_json_text = """{
+            "$schema": "https://schema.khronos.org/vulkan/profiles-0.8-latest.json#",
+            "profiles": {
+                "VP_TEST_profile_a": {
+                    "version": 1,
+                    "api-version": "1.0.0",
+                    "capabilities": ["block_a"]
+                },
+                "VP_TEST_profile_b": {
+                    "version": 1,
+                    "api-version": "1.2.0",
+                    "profiles": ["VP_TEST_profile_a"],
+                    "capabilities": ["block_b"]
+                },
+                "VP_TEST_profile_c": {
+                    "version": 1,
+                    "api-version": "1.3.0",
+                    "profiles": ["VP_TEST_profile_b"],
+                    "capabilities": ["block_c"]
+                },
+                "VP_TEST_profile_d": {
+                    "version": 1,
+                    "api-version": "1.3.0",
+                    "profiles": ["VP_TEST_profile_c"],
+                    "capabilities": ["block_d"]
+                }
+            },
+            "capabilities": {
+                "block_a": {
+                    "formats": {
+                        "VK_FORMAT_R8G8B8A8_UNORM": {
+                            "VkFormatProperties": {
+                                "linearTilingFeatures": [],
+                                "optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]
+                            }
+                        }
+                    }
+                },
+                "block_b": {
+                    "formats": {
+                        "VK_FORMAT_R8G8B8A8_UNORM": {
+                            "VkFormatProperties": {
+                                "optimalTilingFeatures": ["VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT"]
+                            }
+                        },
+                        "VK_FORMAT_R8_UNORM": {
+                            "VkFormatProperties": {
+                                "bufferFeatures": ["VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT"]
+                            }
+                        }
+                    }
+                },
+                "block_c": {
+                    "features": {
+                        "VkPhysicalDeviceVulkan13Features": {
+                            "dynamicRendering": true
+                        }
+                    }
+                },
+                "block_d": {
+                    "features": {
+                        "VkPhysicalDeviceVulkan13Features": {
+                            "synchronization2": true
+                        }
+                    }
+                }
+            }
+        }"""
+
+        json_files_dict = {"test_profile.json": json.loads(original_json_text)}
+        pull_aliases_profiles_files(self.vk, [PullBits.ALIASES], json_files_dict)
+
+        data = json_files_dict["test_profile.json"]
+        capabilities = data["capabilities"]
+
+        # 1. The Vulkan 1.2 profile MUST NOT get a transition block: the VkFormatProperties structure exists with Vulkan 1.0
+        self.assertEqual(data["profiles"]["VP_TEST_profile_b"]["capabilities"], ["block_b"])
+        self.assertNotIn("VkFormatProperties3", capabilities["block_b"]["formats"]["VK_FORMAT_R8G8B8A8_UNORM"])
+
+        # 2. The Vulkan 1.3 profile transition block MUST express the format features of all the required profiles
+        # with VkFormatProperties3, without the members without format features
+        expected_transition_block = {
+            "formats": {
+                "VK_FORMAT_R8G8B8A8_UNORM": {
+                    "VkFormatProperties3": {
+                        "optimalTilingFeatures": ["VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT", "VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT"]
+                    }
+                },
+                "VK_FORMAT_R8_UNORM": {
+                    "VkFormatProperties3": {
+                        "bufferFeatures": ["VK_FORMAT_FEATURE_2_VERTEX_BUFFER_BIT"]
+                    }
+                }
+            }
+        }
+        self.assertEqual(data["profiles"]["VP_TEST_profile_c"]["capabilities"], ["VP_TEST_profile_b_to_vulkan13", "block_c"])
+        transition_block = capabilities["VP_TEST_profile_b_to_vulkan13"]
+        transition_block["formats"]["VK_FORMAT_R8G8B8A8_UNORM"]["VkFormatProperties3"]["optimalTilingFeatures"].sort()
+        self.assertEqual(transition_block, expected_transition_block)
+
+        # 3. VkFormatProperties3KHR MUST NOT be pulled: the transition block declares no extension
+        for structs in transition_block["formats"].values():
+            self.assertNotIn("VkFormatProperties3KHR", structs)
+
+        # 4. The Vulkan 1.3 profile requiring a Vulkan 1.3 profile MUST NOT get a transition block
+        self.assertEqual(data["profiles"]["VP_TEST_profile_d"]["capabilities"], ["block_d"])
+
     def test_pull_aliases_format_properties2_pnext_chain(self):
         """
         Verifies that pulling aliases expands the VkFormatProperties2 format features to the VkFormatProperties[3]
