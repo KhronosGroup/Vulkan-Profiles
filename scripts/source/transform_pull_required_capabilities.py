@@ -109,19 +109,19 @@ def populate_missing_structure_defaults(
     vk: VulkanObject,
     features_dict: dict[str, dict[str, bool]],
     properties_dict: dict[str, Any],
-    ignore_unsupported: bool,
+    skip_defaults: bool,
     context_features: dict[str, dict[str, bool]] | None = None,
     context_properties: dict[str, Any] | None = None
 ):
     """
-    When ignore_unsupported=False, populates all missing/unlisted members of present
+    When skip_defaults=False, populates all missing/unlisted members of present
     feature and property structures with spec-accurate default fallback values.
     A member is not populated when it is already defined, directly or through a capability
     alias (e.g. VkPhysicalDeviceMultiviewFeatures::multiview for
     VkPhysicalDeviceVulkan11Features::multiview), in the context capabilities or in the other
     structures of features_dict and properties_dict.
     """
-    if ignore_unsupported:
+    if skip_defaults:
         return
 
     # Snapshot the defined capabilities before populating so that populated defaults are not used as context
@@ -659,6 +659,8 @@ def pull_required_capabilities_single_profile(
     # 2. Process this profile with fully-transformed parent context
     ignore_subcore = PullBits.IGNORE_SUBCORE in pull_bits
     ignore_unsupported = PullBits.IGNORE_UNSUPPORTED in pull_bits
+    # The default values are not populated when the unsupported values are ignored or when requested
+    skip_defaults = ignore_unsupported or PullBits.IGNORE_DEFAULTS in pull_bits
 
     capabilities_dict = json_file_data.setdefault("capabilities", {})
     api_version = VK_VERSION.from_string(profile_obj["api-version"])
@@ -737,11 +739,12 @@ def pull_required_capabilities_single_profile(
                 # on features newly enabled by the profile (e.g. the Vulkan 1.0 maxSamplerAnisotropy = 16 requirement
                 # once Vulkan 1.4 requires samplerAnisotropy) are not satisfied by the required profile capabilities.
                 # Default values are not requirements of the Vulkan version: they are not pulled into the transition
-                # block but populated afterward in the structures of the profile.
+                # block but populated afterward in the structures of the profile. When the default values are not
+                # populated, the requirements equal to the default value are pulled.
                 for ver in required_versions + new_versions:
                     satisfied_prop = gatherSatisfiedCoreRequiredPropertiesForVersion(
                         vk, ver, api_version, all_exts, all_enabled_features_set, ignore_unsupported=ignore_unsupported,
-                        skip_unsupported_defaults=True
+                        skip_unsupported_defaults=not skip_defaults
                     )
                     if satisfied_prop:
                         deep_merge_dict(transition_properties, satisfied_prop)
@@ -787,7 +790,7 @@ def pull_required_capabilities_single_profile(
                 )
 
                 populate_missing_structure_defaults(
-                    vk, transition_features, transition_properties, ignore_unsupported,
+                    vk, transition_features, transition_properties, skip_defaults,
                     explicit_context_features, explicit_context_properties
                 )
 
@@ -851,7 +854,7 @@ def pull_required_capabilities_single_profile(
                 if get_block_depends(block) is not None:
                     continue
                 populate_missing_structure_defaults(
-                    vk, block.get("features", {}), block.get("properties", {}), ignore_unsupported,
+                    vk, block.get("features", {}), block.get("properties", {}), skip_defaults,
                     own_blocks_context_features, own_blocks_context_properties
                 )
 
@@ -935,7 +938,7 @@ def pull_required_capabilities_single_profile(
                     primary_block.get("properties", {})
                 )
                 populate_missing_structure_defaults(
-                    vk, p_feat, p_prop, ignore_unsupported, explicit_context_features, explicit_context_properties
+                    vk, p_feat, p_prop, skip_defaults, explicit_context_features, explicit_context_properties
                 )
                 if p_feat:
                     primary_block["features"] = p_feat
