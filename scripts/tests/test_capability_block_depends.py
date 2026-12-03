@@ -244,22 +244,68 @@ class TestCapabilityBlockDependsProfiles(unittest.TestCase):
         geometry = capabilities["VP_LUNARG_test_depends_depends_geometryShader"]
         self.assertIn("VP_LUNARG_test_depends_depends_geometryShader", profile_blocks)
         self.assertEqual(geometry["depends"], "VkPhysicalDeviceFeatures::geometryShader")
-        self.assertEqual(geometry["properties"]["VkPhysicalDeviceProperties"]["limits"], {"maxGeometryShaderInvocations": 32})
+        # The block also has the Vulkan core requirements of the devices supporting the feature
+        self.assertEqual(geometry["properties"]["VkPhysicalDeviceProperties"]["limits"], {
+            "maxGeometryShaderInvocations": 32,
+            "maxGeometryInputComponents": 64,
+            "maxGeometryOutputComponents": 64,
+            "maxGeometryOutputVertices": 256,
+            "maxGeometryTotalOutputComponents": 1024
+        })
         self.assertEqual(limits["maxGeometryShaderInvocations"], 0)
 
+        # The Vulkan 1.4 lineWidthGranularity requirement is 0.5, the value of the profile, and the Vulkan 1.0
+        # lineWidthRange requirement is added
         wide_lines = capabilities["VP_LUNARG_test_depends_depends_wideLines"]
-        self.assertEqual(wide_lines["properties"]["VkPhysicalDeviceProperties"]["limits"], {"lineWidthGranularity": 0.5})
+        self.assertEqual(wide_lines["properties"]["VkPhysicalDeviceProperties"]["limits"], {"lineWidthGranularity": 0.5, "lineWidthRange": [1.0, 7.0]})
         self.assertEqual(limits["lineWidthGranularity"], 1.0)
 
-        # A limit set to the value of the devices not supporting the feature is unchanged
-        self.assertNotIn("VP_LUNARG_test_depends_depends_sparseBinding", capabilities)
+        # A limit set to the value of the devices not supporting the feature is unchanged, the Vulkan core requirement
+        # of the devices supporting the feature is added to a block with a 'depends' condition
         self.assertEqual(limits["sparseAddressSpaceSize"], 0)
+        sparse_binding = capabilities["VP_LUNARG_test_depends_depends_sparseBinding"]
+        self.assertEqual(sparse_binding["depends"], "VkPhysicalDeviceFeatures::sparseBinding")
+        self.assertEqual(sparse_binding["properties"]["VkPhysicalDeviceProperties"]["limits"], {"sparseAddressSpaceSize": 2147483648})
 
         # The features are unconditional requirements of the profile: they are not extracted
         self.assertTrue(capabilities["baseline"]["features"]["VkPhysicalDeviceFeatures"]["shaderInt64"])
 
-        # The requirements the profile doesn't set are not added
+        # The Vulkan core requirements of the devices supporting a feature the profile doesn't require are added to a
+        # block with a 'depends' condition, including the features
+        tessellation = capabilities["VP_LUNARG_test_depends_depends_tessellationShader"]
+        self.assertIn("VP_LUNARG_test_depends_depends_tessellationShader", profile_blocks)
+        self.assertEqual(tessellation["properties"]["VkPhysicalDeviceProperties"]["limits"]["maxTessellationGenerationLevel"], 64)
+        protected_memory = capabilities["VP_LUNARG_test_depends_depends_protectedMemory"]
+        self.assertEqual(protected_memory["depends"], "VkPhysicalDeviceVulkan11Features::protectedMemory")
+        self.assertEqual(protected_memory["features"], {"VkPhysicalDeviceVulkan14Features": {"pipelineProtectedAccess": True}})
+
+    def test_pull_extract_dependent_capabilities_required_profiles(self):
+        """
+        The Vulkan core requirements of a condition already required by a capability block of a required profile with
+        the same condition are not added again: only the requirements of the newer Vulkan version are added.
+        """
+        profile = make_profiles_file({"vulkan10": {}, "vulkan14": {}}, ["vulkan14"], api_version="1.4.304")
+        profile["profiles"]["VP_LUNARG_test_depends_1_0"] = {
+            "version": 1,
+            "api-version": "1.0.68",
+            "label": "Test depends 1.0",
+            "description": "Test of the capability block 'depends' condition of the required profiles",
+            "capabilities": ["vulkan10"]
+        }
+        profile["profiles"]["VP_LUNARG_test_depends"]["profiles"] = ["VP_LUNARG_test_depends_1_0"]
+        profile = self.pull_dependent_requirements(profile, [PullBits.REQUIRED_CAPABILITIES, PullBits.IGNORE_DEFAULTS, PullBits.DEPENDS])
+        capabilities = profile["capabilities"]
+
+        # The Vulkan 1.0 requirements of the devices supporting wideLines are in the required profile
+        wide_lines_10 = capabilities["VP_LUNARG_test_depends_1_0_depends_wideLines"]
+        self.assertEqual(wide_lines_10["properties"]["VkPhysicalDeviceProperties"]["limits"], {"lineWidthRange": [1.0, 7.0]})
+        self.assertIn("VP_LUNARG_test_depends_1_0_depends_tessellationShader", capabilities)
+
+        # Only the Vulkan 1.4 requirements of the devices supporting wideLines are added to the Vulkan 1.4 profile
+        wide_lines_14 = capabilities["VP_LUNARG_test_depends_depends_wideLines"]
+        self.assertEqual(wide_lines_14["properties"]["VkPhysicalDeviceProperties"]["limits"], {"lineWidthGranularity": 0.5})
         self.assertNotIn("VP_LUNARG_test_depends_depends_tessellationShader", capabilities)
+        self.assertNotIn("VP_LUNARG_test_depends_depends_tessellationShader", profile["profiles"]["VP_LUNARG_test_depends"]["capabilities"])
 
     def test_pull_extract_dependent_capabilities_unsupported_value(self):
         profile = make_profiles_file({

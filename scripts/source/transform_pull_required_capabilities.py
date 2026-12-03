@@ -35,6 +35,7 @@ from source.vulkan_object_utils import (
     gatherSatisfiedExtensionRequiredProperties,
     get_member_unsupported_default,
     getMemberByName,
+    is_member_unsupported_default,
     getStructByName,
     parse_property_value
 )
@@ -48,7 +49,10 @@ from source.profiles_json_utils import (
     get_primary_capability_block,
     get_topologically_sorted_file_keys,
     collect_required_profiles_capabilities_recursive,
-    deep_merge_dict
+    collect_required_profiles_dependent_blocks,
+    deep_merge_dict,
+    is_property_satisfied,
+    merge_capability_value
 )
 from source.transform_utils import (
     PullBits,
@@ -578,6 +582,68 @@ def find_contradicting_properties(
     return contradictions
 
 
+def get_conditional_requirements(
+    vk: VulkanObject,
+    api_version: VK_VERSION,
+    enabled_exts: set[str],
+    enabled_features: set[tuple[str, str]]
+) -> dict[str, dict[tuple[str, str, str], Any]]:
+    """
+    Returns the Vulkan core requirements up to api_version that only apply to the devices satisfying a condition the
+    profile doesn't satisfy, e.g. a lineWidthGranularity of 0.5 for the Vulkan 1.4 devices supporting wideLines, or
+    pipelineProtectedAccess for the Vulkan 1.4 devices supporting protectedMemory. They are returned by condition, as
+    {(category, structure, member): value}, the structure being the structure of the capability for api_version, or
+    VkPhysicalDeviceLimits and VkPhysicalDeviceSparseProperties for the VkPhysicalDeviceProperties members. The
+    requirements of several Vulkan versions with the same condition are merged into the stricter value. The property
+    values equal to the value of an unsupported property (e.g. false for a 'max' VkBool32 property) are not
+    requirements. The negated conditions give the values of the devices not satisfying the condition, they are not
+    conditional requirements.
+    """
+    requirements: dict[str, dict[tuple[str, str, str], Any]] = {}
+
+    def is_conditional(depends: str | None) -> bool:
+        return bool(depends) and '!' not in depends and \
+            not evaluateFeatureDepends(vk, depends, api_version, enabled_exts, enabled_features)
+
+    for ver in VK_VERSION.versions():
+        ver_obj = vk.versions.get(ver.value)
+        if ver > api_version or not ver_obj:
+            continue
+
+        for req in getattr(ver_obj, 'featureRequirement', []) or []:
+            fields = [field.strip() for field in req.field.split(',')] if req.field else []
+            if len(fields) != 1 or not is_conditional(req.depends):
+                continue
+            struct_name, member_name = get_capability_key(vk, api_version, req.struct, fields[0], 'features')
+            depends = canonicalize_depends(vk, api_version, req.depends)
+            requirements.setdefault(depends, {})[('features', struct_name, member_name)] = True
+
+        for req in getattr(ver_obj, 'propertyRequirement', []) or []:
+            if req.value is None or req.value == '???' or not is_conditional(req.depends):
+                continue
+            value = parse_property_value(vk, req.struct, req.name, req.value)
+            if value is None or is_member_unsupported_default(vk, req.struct, req.name, value):
+                continue
+            struct_name, member_name = get_capability_key(vk, api_version, req.struct, req.name, 'properties')
+            depends = canonicalize_depends(vk, api_version, req.depends)
+            key = ('properties', struct_name, member_name)
+            conditional = requirements.setdefault(depends, {})
+            conditional[key] = merge_capability_value(member_name, conditional.get(key), value)
+
+    return requirements
+
+
+def is_capability_required(vk: VulkanObject, capabilities: dict, category: str, struct_name: str, member_name: str, value: Any) -> bool:
+    """Returns True if the capabilities, a capability block or merged capability blocks, already satisfy the requirement."""
+    if category == 'features':
+        found, defined_value = get_parent_feature_value(capabilities.get("features", {}), struct_name, member_name, vk)
+        return found and bool(defined_value)
+    if struct_name in ('VkPhysicalDeviceLimits', 'VkPhysicalDeviceSparseProperties'):
+        struct_name = 'VkPhysicalDeviceProperties'
+    found, defined_value = get_parent_property_value(capabilities.get("properties", {}), struct_name, member_name, vk)
+    return found and is_property_satisfied(defined_value, value, member_name)
+
+
 def extract_dependent_capabilities_single_profile(
     vk: VulkanObject,
     json_files_dict: dict,
@@ -586,31 +652,37 @@ def extract_dependent_capabilities_single_profile(
     profile_name: str
 ):
     """
-    Extracts the properties set by the unconditional capability blocks of the profile which contradict the value of the
-    devices not supporting a capability the profile doesn't require, into capability blocks with a 'depends' condition
-    on that capability: one capability block per condition. E.g. a device without wideLines has a lineWidthGranularity
-    of 1.0 ('!VkPhysicalDeviceFeatures::wideLines' requirement): a lineWidthGranularity of 0.5 of a profile not
-    requiring wideLines only applies to the devices supporting wideLines. The unconditional property keeps the value of
-    the devices not supporting the capability. The other capabilities are left unchanged: a feature or a property which
-    doesn't contradict such a value is an unconditional requirement of the profile.
+    Writes the capabilities which only apply to the devices satisfying a condition the profile doesn't satisfy into
+    capability blocks with a 'depends' condition: one capability block per condition.
+
+    1. The properties set by the unconditional capability blocks of the profile which contradict the value of the
+    devices not supporting a capability the profile doesn't require are moved into these blocks. E.g. a device without
+    wideLines has a lineWidthGranularity of 1.0 ('!VkPhysicalDeviceFeatures::wideLines' requirement): a
+    lineWidthGranularity of 0.5 of a profile not requiring wideLines only applies to the devices supporting wideLines.
+    The unconditional property keeps the value of the devices not supporting the capability. The other capabilities
+    are left unchanged: a feature or a property which doesn't contradict such a value is an unconditional requirement
+    of the profile.
+
+    2. The Vulkan core requirements of the profile Vulkan version whose condition the profile doesn't satisfy are added
+    to these blocks, e.g. pipelineProtectedAccess for the Vulkan 1.4 devices supporting protectedMemory, unless the
+    unconditional capabilities of the profile, or a capability block with the same condition of the profile or of its
+    required profiles, already satisfy them.
     """
     api_version = VK_VERSION.from_string(profile_obj["api-version"])
     capabilities_dict = json_file_data.setdefault("capabilities", {})
     profile_caps_list = profile_obj.setdefault("capabilities", [])
+    profile_block_names = collect_block_names(profile_caps_list)
 
     enabled_exts, enabled_features = get_profile_enabled_capabilities(json_files_dict, json_file_data, profile_obj)
-    unsatisfied_values = get_unsatisfied_property_values(vk, api_version, enabled_exts, enabled_features)
-    if not unsatisfied_values:
-        return
 
-    profile_block_names = collect_block_names(profile_caps_list)
-    contradictions = find_contradicting_properties(vk, api_version, capabilities_dict, list(profile_block_names), unsatisfied_values)
+    def find_dependent_block(depends: str) -> str | None:
+        # The capability block of the profile with the same condition, if any
+        return next((name for name in profile_block_names if name in capabilities_dict and
+                     get_block_depends(capabilities_dict[name]) is not None and
+                     canonicalize_depends(vk, api_version, get_block_depends(capabilities_dict[name])) == depends), None)
 
     def get_dependent_block(depends: str) -> dict:
-        # The capability block of the profile with the same condition, if any
-        block_name = next((name for name in profile_block_names if name in capabilities_dict and
-                           get_block_depends(capabilities_dict[name]) is not None and
-                           canonicalize_depends(vk, api_version, get_block_depends(capabilities_dict[name])) == depends), None)
+        block_name = find_dependent_block(depends)
         if block_name is None:
             block_name = f"{profile_name}_depends_{get_depends_block_suffix(depends)}"
             capabilities_dict[block_name] = {"depends": depends}
@@ -618,13 +690,47 @@ def extract_dependent_capabilities_single_profile(
             profile_block_names.append(block_name)
         return capabilities_dict[block_name]
 
-    for contradiction in contradictions:
-        # The value only applies to the devices satisfying the condition
-        target = get_dependent_block(contradiction["depends"])
-        for path_key in contradiction["path"]:
-            target = target.setdefault(path_key, {})
-        target[contradiction["member"]] = contradiction["value"]
-        contradiction["members"][contradiction["member"]] = contradiction["unsatisfied_value"]
+    # 1. The contradicting properties
+    unsatisfied_values = get_unsatisfied_property_values(vk, api_version, enabled_exts, enabled_features)
+    if unsatisfied_values:
+        contradictions = find_contradicting_properties(vk, api_version, capabilities_dict, list(profile_block_names), unsatisfied_values)
+        for contradiction in contradictions:
+            # The value only applies to the devices satisfying the condition
+            target = get_dependent_block(contradiction["depends"])
+            for path_key in contradiction["path"]:
+                target = target.setdefault(path_key, {})
+            target[contradiction["member"]] = contradiction["value"]
+            contradiction["members"][contradiction["member"]] = contradiction["unsatisfied_value"]
+
+    # 2. The conditional Vulkan core requirements
+    conditional_requirements = get_conditional_requirements(vk, api_version, enabled_exts, enabled_features)
+    if not conditional_requirements:
+        return
+
+    unconditional_caps = collect_profile_capabilities(json_files_dict, json_file_data, profile_obj)
+    inherited_blocks = collect_required_profiles_dependent_blocks(json_files_dict, profile_obj.get("profiles", []))
+
+    for depends, requirements in conditional_requirements.items():
+        # The capabilities of the devices satisfying the condition
+        condition_caps: dict = {}
+        deep_merge_dict(condition_caps, unconditional_caps)
+        for block in inherited_blocks.values():
+            if canonicalize_depends(vk, api_version, get_block_depends(block)) == depends:
+                deep_merge_dict(condition_caps, block)
+        own_block_name = find_dependent_block(depends)
+        if own_block_name is not None:
+            deep_merge_dict(condition_caps, capabilities_dict[own_block_name])
+
+        for (category, struct_name, member_name), value in requirements.items():
+            if is_capability_required(vk, condition_caps, category, struct_name, member_name, value):
+                continue
+            target = get_dependent_block(depends).setdefault(category, {})
+            if struct_name in ('VkPhysicalDeviceLimits', 'VkPhysicalDeviceSparseProperties'):
+                sub_name = 'limits' if struct_name == 'VkPhysicalDeviceLimits' else 'sparseProperties'
+                target = target.setdefault('VkPhysicalDeviceProperties', {}).setdefault(sub_name, {})
+            else:
+                target = target.setdefault(struct_name, {})
+            target[member_name] = merge_capability_value(member_name, target.get(member_name), value)
 
 
 def pull_required_capabilities_single_profile(
