@@ -141,6 +141,7 @@ GRAPH_JSON_SCHEMA = {
                 "aliases",
                 "ignore-extension-versions",
                 "ignore-unsupported",
+                "ignore-defaults",
                 "ignore-subcore",
                 "ignore-unratified",
                 "depends"

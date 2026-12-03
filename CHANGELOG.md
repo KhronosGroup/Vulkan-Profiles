@@ -41,6 +41,7 @@
 - Set the Profiles layer features and properties the profiles don't define to the Vulkan specification requirements with the `DEFAULT_FEATURE_VALUES_SPECIFICATION` value of the `default_feature_values` setting and the new `default_property_values` setting
 - Set the Profiles layer formats the profiles don't define to the Vulkan specification requirements with the new `default_format_values` setting
 - Add the Vulkan core format requirements to the `vkprofiles` VulkanObject, pulled by `transform --pull requirements`, stripped by `transform --strip depends`, checked by `validate --analyse subcore` and kept by the `combine` intersections
+- Pull the Vulkan core requirements without populating the members they don't set with their default value with `vkprofiles transform --pull requirements ignore-defaults`, keeping the requirements of the devices not supporting a feature and the requirements equal to the default value that `ignore-unsupported` skips
 
 ### Improvements:
 - Generate `PROFILES_CORE.md`, the documentation of the `VP_LUNARG_minimum_requirements_1_x` profiles of the Vulkan core specification requirements

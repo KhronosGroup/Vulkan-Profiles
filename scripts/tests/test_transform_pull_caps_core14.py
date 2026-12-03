@@ -362,6 +362,56 @@ class TestConvertPullRequiredCapabilitiesCore14(unittest.TestCase):
             self.assertNotIn(member_name, properties.get(struct_name, {}), f"{struct_name}::{member_name}")
 
 
+    def test_pull_required_capabilities_vulkan14_ignore_defaults(self):
+        """
+        Pulling the Vulkan 1.4 core requirements with 'ignore-defaults' doesn't populate the members the requirements
+        don't set with their default value, but keeps all the requirements: the requirements of the devices not
+        supporting a feature the profile doesn't require ('!feature' requirements) and the requirements equal to the
+        default value. 'ignore-unsupported' skips both.
+        """
+        def pull(pull_bits: list[PullBits]) -> dict:
+            json_files_dict = {"test_profile.json": {
+                "$schema": "https://schema.khronos.org/vulkan/profiles-0.8.0-304.json#",
+                "profiles": {
+                    "VP_TEST_profile_v14": {
+                        "version": 1,
+                        "api-version": "1.4.304"
+                    }
+                }
+            }}
+            pull_required_capabilities_profiles_files(self.vk, pull_bits, json_files_dict)
+            return json_files_dict["test_profile.json"]["capabilities"]["VP_TEST_profile_v14_requirements"]
+
+        block = pull([PullBits.REQUIRED_CAPABILITIES, PullBits.IGNORE_DEFAULTS])
+        features = block.get("features", {})
+        properties = block.get("properties", {})
+        limits = properties["VkPhysicalDeviceProperties"]["limits"]
+
+        # The '!feature' requirements are kept: the profile doesn't require wideLines nor tessellationShader
+        self.assertEqual(limits["lineWidthGranularity"], 1.0)
+        self.assertEqual(limits["maxTessellationGenerationLevel"], 0)
+
+        # The requirements equal to the default value are kept
+        self.assertIs(properties["VkPhysicalDeviceVulkan11Properties"]["subgroupQuadOperationsInAllStages"], False)
+
+        # The required features are pulled, the other features are not populated with false
+        self.assertIs(features["VkPhysicalDeviceVulkan13Features"]["dynamicRendering"], True)
+        self.assertNotIn("protectedMemory", features.get("VkPhysicalDeviceVulkan11Features", {}))
+        self.assertNotIn("pipelineProtectedAccess", features.get("VkPhysicalDeviceVulkan14Features", {}))
+        self.assertNotIn("shaderSignedZeroInfNanPreserveFloat16", properties.get("VkPhysicalDeviceVulkan12Properties", {}))
+
+        # Without the option, the default values are populated
+        block = pull([PullBits.REQUIRED_CAPABILITIES])
+        self.assertIs(block["features"]["VkPhysicalDeviceVulkan11Features"]["protectedMemory"], False)
+        self.assertIs(block["properties"]["VkPhysicalDeviceVulkan12Properties"]["shaderSignedZeroInfNanPreserveFloat16"], False)
+
+        # 'ignore-unsupported' also skips the '!feature' requirements and the requirements equal to the default value
+        block = pull([PullBits.REQUIRED_CAPABILITIES, PullBits.IGNORE_UNSUPPORTED])
+        limits = block["properties"]["VkPhysicalDeviceProperties"]["limits"]
+        self.assertNotIn("lineWidthGranularity", limits)
+        self.assertNotIn("maxTessellationGenerationLevel", limits)
+        self.assertNotIn("subgroupQuadOperationsInAllStages", block["properties"].get("VkPhysicalDeviceVulkan11Properties", {}))
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument(
