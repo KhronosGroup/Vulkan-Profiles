@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://schema.khronos.org/vulkan/profiles-0.8.3-369.json#",
-    "title": "Vulkan Profiles Schema for Vulkan 1.4.369",
+    "$id": "https://schema.khronos.org/vulkan/profiles-0.8.3-370.json#",
+    "title": "Vulkan Profiles Schema for Vulkan 1.4.370",
     "additionalProperties": true,
     "required": [
         "capabilities",
@@ -613,6 +613,21 @@
                     "type": "boolean"
                 },
                 "cooperativeMatrixReductions": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "VkPhysicalDeviceCooperativeVectorFeaturesEXT": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "cooperativeVector": {
+                    "type": "boolean"
+                },
+                "cooperativeVectorRobustBufferAccess": {
+                    "type": "boolean"
+                },
+                "cooperativeVectorTraining": {
                     "type": "boolean"
                 }
             }
@@ -1240,6 +1255,15 @@
             "additionalProperties": false,
             "properties": {
                 "screenBufferImport": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "VkPhysicalDeviceExternalSemaphoreDrmSyncobjFeaturesEXT": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "externalSemaphoreDrmSyncobj": {
                     "type": "boolean"
                 }
             }
@@ -2096,57 +2120,6 @@
                 }
             }
         },
-        "VkPhysicalDevicePortabilitySubsetFeaturesKHR": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "constantAlphaColorBlendFactors": {
-                    "type": "boolean"
-                },
-                "events": {
-                    "type": "boolean"
-                },
-                "imageView2DOn3DImage": {
-                    "type": "boolean"
-                },
-                "imageViewFormatReinterpretation": {
-                    "type": "boolean"
-                },
-                "imageViewFormatSwizzle": {
-                    "type": "boolean"
-                },
-                "multisampleArrayImage": {
-                    "type": "boolean"
-                },
-                "mutableComparisonSamplers": {
-                    "type": "boolean"
-                },
-                "pointPolygons": {
-                    "type": "boolean"
-                },
-                "samplerMipLodBias": {
-                    "type": "boolean"
-                },
-                "separateStencilMaskRef": {
-                    "type": "boolean"
-                },
-                "shaderSampleRateInterpolationFunctions": {
-                    "type": "boolean"
-                },
-                "tessellationIsolines": {
-                    "type": "boolean"
-                },
-                "tessellationPointMode": {
-                    "type": "boolean"
-                },
-                "triangleFans": {
-                    "type": "boolean"
-                },
-                "vertexAttributeAccessBeyondStride": {
-                    "type": "boolean"
-                }
-            }
-        },
         "VkPhysicalDevicePresentBarrierFeaturesNV": {
             "type": "object",
             "additionalProperties": false,
@@ -2718,6 +2691,15 @@
             }
         },
         "VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "shaderEarlyAndLateFragmentTests": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesEXT": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -3770,6 +3752,15 @@
                 }
             }
         },
+        "VkPhysicalDeviceYcbcrImageMipmapsFeaturesNV": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "ycbcrImageMipmaps": {
+                    "type": "boolean"
+                }
+            }
+        },
         "VkPhysicalDeviceZeroInitializeDeviceMemoryFeaturesEXT": {
             "type": "object",
             "additionalProperties": false,
@@ -4471,7 +4462,7 @@
                 }
             }
         },
-        "VkPhysicalDeviceCooperativeVectorPropertiesNV": {
+        "VkPhysicalDeviceCooperativeVectorPropertiesEXT": {
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -6462,15 +6453,6 @@
                 }
             }
         },
-        "VkPhysicalDevicePortabilitySubsetPropertiesKHR": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-                "minVertexInputBindingStrideAlignment": {
-                    "$ref": "#/definitions/uint32_t"
-                }
-            }
-        },
         "VkPhysicalDeviceProtectedMemoryProperties": {
             "type": "object",
             "additionalProperties": false,
@@ -8192,6 +8174,7 @@
                 "VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT",
                 "VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT_KHR",
                 "VK_PIPELINE_STAGE_2_CONDITIONAL_RENDERING_BIT_EXT",
+                "VK_PIPELINE_STAGE_2_CONVERT_COOPERATIVE_VECTOR_MATRIX_BIT_EXT",
                 "VK_PIPELINE_STAGE_2_CONVERT_COOPERATIVE_VECTOR_MATRIX_BIT_NV",
                 "VK_PIPELINE_STAGE_2_COPY_BIT",
                 "VK_PIPELINE_STAGE_2_COPY_BIT_KHR",
@@ -10262,6 +10245,9 @@
                             "VK_EXT_cooperative_matrix_maintenance1": {
                                 "type": "integer"
                             },
+                            "VK_EXT_cooperative_vector": {
+                                "type": "integer"
+                            },
                             "VK_EXT_custom_border_color": {
                                 "type": "integer"
                             },
@@ -10353,6 +10339,9 @@
                                 "type": "integer"
                             },
                             "VK_EXT_external_memory_metal": {
+                                "type": "integer"
+                            },
+                            "VK_EXT_external_semaphore_drm_syncobj": {
                                 "type": "integer"
                             },
                             "VK_EXT_filter_cubic": {
@@ -10572,6 +10561,9 @@
                                 "type": "integer"
                             },
                             "VK_EXT_shader_demote_to_helper_invocation": {
+                                "type": "integer"
+                            },
+                            "VK_EXT_shader_early_and_late_fragment_tests": {
                                 "type": "integer"
                             },
                             "VK_EXT_shader_float8": {
@@ -10974,9 +10966,6 @@
                                 "type": "integer"
                             },
                             "VK_KHR_portability_enumeration": {
-                                "type": "integer"
-                            },
-                            "VK_KHR_portability_subset": {
                                 "type": "integer"
                             },
                             "VK_KHR_present_id": {
@@ -11429,6 +11418,9 @@
                             "VK_NV_win32_keyed_mutex": {
                                 "type": "integer"
                             },
+                            "VK_NV_ycbcr_image_mipmaps": {
+                                "type": "integer"
+                            },
                             "VK_OHOS_external_memory": {
                                 "type": "integer"
                             },
@@ -11655,6 +11647,9 @@
                             "VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT": {
                                 "$ref": "#/definitions/VkPhysicalDeviceCooperativeMatrixMaintenance1FeaturesEXT"
                             },
+                            "VkPhysicalDeviceCooperativeVectorFeaturesEXT": {
+                                "$ref": "#/definitions/VkPhysicalDeviceCooperativeVectorFeaturesEXT"
+                            },
                             "VkPhysicalDeviceCooperativeVectorFeaturesNV": {
                                 "$ref": "#/definitions/VkPhysicalDeviceCooperativeVectorFeaturesNV"
                             },
@@ -11807,6 +11802,9 @@
                             },
                             "VkPhysicalDeviceExternalMemoryScreenBufferFeaturesQNX": {
                                 "$ref": "#/definitions/VkPhysicalDeviceExternalMemoryScreenBufferFeaturesQNX"
+                            },
+                            "VkPhysicalDeviceExternalSemaphoreDrmSyncobjFeaturesEXT": {
+                                "$ref": "#/definitions/VkPhysicalDeviceExternalSemaphoreDrmSyncobjFeaturesEXT"
                             },
                             "VkPhysicalDeviceFaultFeaturesEXT": {
                                 "$ref": "#/definitions/VkPhysicalDeviceFaultFeaturesEXT"
@@ -12120,9 +12118,6 @@
                             "VkPhysicalDevicePipelineRobustnessFeaturesEXT": {
                                 "$ref": "#/definitions/VkPhysicalDevicePipelineRobustnessFeatures"
                             },
-                            "VkPhysicalDevicePortabilitySubsetFeaturesKHR": {
-                                "$ref": "#/definitions/VkPhysicalDevicePortabilitySubsetFeaturesKHR"
-                            },
                             "VkPhysicalDevicePresentBarrierFeaturesNV": {
                                 "$ref": "#/definitions/VkPhysicalDevicePresentBarrierFeaturesNV"
                             },
@@ -12302,6 +12297,9 @@
                             },
                             "VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD": {
                                 "$ref": "#/definitions/VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD"
+                            },
+                            "VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesEXT": {
+                                "$ref": "#/definitions/VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesEXT"
                             },
                             "VkPhysicalDeviceShaderEnqueueFeaturesAMDX": {
                                 "$ref": "#/definitions/VkPhysicalDeviceShaderEnqueueFeaturesAMDX"
@@ -12576,6 +12574,9 @@
                             "VkPhysicalDeviceYcbcrImageArraysFeaturesEXT": {
                                 "$ref": "#/definitions/VkPhysicalDeviceYcbcrImageArraysFeaturesEXT"
                             },
+                            "VkPhysicalDeviceYcbcrImageMipmapsFeaturesNV": {
+                                "$ref": "#/definitions/VkPhysicalDeviceYcbcrImageMipmapsFeaturesNV"
+                            },
                             "VkPhysicalDeviceZeroInitializeDeviceMemoryFeaturesEXT": {
                                 "$ref": "#/definitions/VkPhysicalDeviceZeroInitializeDeviceMemoryFeaturesEXT"
                             },
@@ -12631,8 +12632,11 @@
                             "VkPhysicalDeviceCooperativeMatrixPropertiesNV": {
                                 "$ref": "#/definitions/VkPhysicalDeviceCooperativeMatrixPropertiesNV"
                             },
+                            "VkPhysicalDeviceCooperativeVectorPropertiesEXT": {
+                                "$ref": "#/definitions/VkPhysicalDeviceCooperativeVectorPropertiesEXT"
+                            },
                             "VkPhysicalDeviceCooperativeVectorPropertiesNV": {
-                                "$ref": "#/definitions/VkPhysicalDeviceCooperativeVectorPropertiesNV"
+                                "$ref": "#/definitions/VkPhysicalDeviceCooperativeVectorPropertiesEXT"
                             },
                             "VkPhysicalDeviceCopyMemoryIndirectPropertiesKHR": {
                                 "$ref": "#/definitions/VkPhysicalDeviceCopyMemoryIndirectPropertiesKHR"
@@ -12900,9 +12904,6 @@
                             },
                             "VkPhysicalDevicePointClippingPropertiesKHR": {
                                 "$ref": "#/definitions/VkPhysicalDevicePointClippingProperties"
-                            },
-                            "VkPhysicalDevicePortabilitySubsetPropertiesKHR": {
-                                "$ref": "#/definitions/VkPhysicalDevicePortabilitySubsetPropertiesKHR"
                             },
                             "VkPhysicalDeviceProtectedMemoryProperties": {
                                 "$ref": "#/definitions/VkPhysicalDeviceProtectedMemoryProperties"
