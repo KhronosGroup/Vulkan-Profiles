@@ -117,7 +117,8 @@ def main_library(args):
             vk,
             json_files_dict,
             pull_modes=[PullBits.ALIASES],
-            strip_modes=[StripBits.DUPLICATION, StripBits.HELPER_VALUES]
+            # The features set to false are not requirements: the library would reject the devices supporting them
+            strip_modes=[StripBits.DUPLICATION, StripBits.HELPER_VALUES, StripBits.FALSE_FEATURES]
         )
         if intermediate_path:
             format_type = OutputFormatType(getattr(args, 'format', None) or OutputFormatType.PRETTY)

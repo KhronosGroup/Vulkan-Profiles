@@ -229,7 +229,7 @@ def main(argv):
     library_parser.add_argument('--output-src', action='store', help='Output source directory for profile library.')
     library_parser.add_argument('--output-filename', action='store', default='vulkan_profiles', help='Output filename for profile library, default "vulkan_profiles".')
     library_parser.add_argument('--mode', nargs='*', action='store', choices=['header-only', 'header+source'], default=['header-only', 'header+source'], help='Library output generation mode.')
-    library_parser.add_argument('--strip', action='store_true', help='Strip redundant profile capabilities before generating the library to ensure a valid Vulkan API usage when calling vkCreateDevice.')
+    library_parser.add_argument('--strip', action='store_true', help='Strip redundant profile capabilities, and the features set to false which are not requirements, before generating the library to ensure a valid Vulkan API usage when calling vkCreateDevice.')
     library_parser.add_argument('--intermediate', action='store', help='Directory path for intermediate transformed profiles (used when --strip is provided).')
     library_parser.add_argument('--format', type=OutputFormatType, choices=list(OutputFormatType), default=OutputFormatType.PRETTY, help='Formatting style for the intermediate profiles files (default: pretty).')
     library_parser.add_argument('--sort', action='store_true', help='Sort the capabilities of the intermediate profiles files.')
