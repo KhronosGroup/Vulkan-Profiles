@@ -78,6 +78,7 @@
 
 ### Profiles:
 - Add VP_ANDROID_18_requirements profile
+- Set the members of the structures required by each Vulkan version to their Vulkan core requirements in the Vulkan SDK `VP_LUNARG_minimum_requirements.json`, e.g. `false` for the features the Vulkan version doesn't require, so the Profiles layer sets them whatever its `default_feature_values` setting
 - Add the generated `VP_LUNARG_desktop_baseline_2027` profile, MoltenVK is not supported, macOS support is limited to Mesa Vulkan drivers
 - Replace the `optionals` of the Roadmap profiles with capability blocks with a `depends` condition: `VP_KHR_roadmap_2022` requires `pointSizeGranularity` when `largePoints` is supported and `lineWidthGranularity` when `wideLines` is supported, `VP_KHR_roadmap_2026` requires `pipelineProtectedAccess` when `protectedMemory` is supported
 
