@@ -95,12 +95,16 @@ add_custom_command(
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         ${VULKAN_REGISTRY_FILES_DIR}/profiles/VP_KHR_roadmap.json
         ${CMAKE_CURRENT_LIST_DIR}/build/VP_KHR_roadmap.json
+    # The shipped VP_LUNARG_minimum_requirements.json sets the members of the structures the Vulkan versions require
+    # to their Vulkan core requirements, e.g. false for the features a Vulkan version doesn't require, so the Profiles
+    # layer sets them whatever its default_feature_values setting. 'vkprofiles library --strip' removes the features
+    # set to false, which are not requirements.
     COMMAND ${VKPROFILES_EXE} transform
         --strict
         --registry ${VULKAN_REGISTRY_FILES_DIR}/vk.xml
         --input ${CMAKE_CURRENT_LIST_DIR}/LunarG/VP_LUNARG_minimum_requirements.json
         --output ${CMAKE_CURRENT_LIST_DIR}/build/VP_LUNARG_minimum_requirements.json
-        --pull aliases ignore-extension-versions
+        --pull requirements aliases ignore-extension-versions
         --format flatten
     COMMAND ${VKPROFILES_EXE} graph
         --strict
