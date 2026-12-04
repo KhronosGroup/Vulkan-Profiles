@@ -78,6 +78,7 @@ add_vulkan_python_test(VkProfiles_TestTransformStripDups           test_transfor
 add_vulkan_python_test(VkProfiles_TestTransformStripFormats        test_transform_strip_formats.py)
 add_vulkan_python_test(VkProfiles_TestTransformStripPromotedExts   test_transform_strip_promoted_exts.py)
 add_vulkan_python_test(VkProfiles_TestTransformStripUnratified     test_transform_strip_unratified.py)
+add_vulkan_python_test(VkProfiles_TestTransformStripFalseFeatures  test_transform_strip_false_features.py)
 add_vulkan_python_test(VkProfiles_TestTransformSort                test_transform_sort.py)
 add_vulkan_python_test(VkProfiles_TestExtract                      test_extract.py)
 add_vulkan_python_test(VkProfiles_TestMinApiVersion                test_min_api_version.py)

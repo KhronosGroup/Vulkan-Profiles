@@ -154,7 +154,8 @@ GRAPH_JSON_SCHEMA = {
                 "duplication",
                 "promoted-extensions",
                 "unratified",
-                "depends"
+                "depends",
+                "false-features"
             ]
         },
         "analyse_bits": {

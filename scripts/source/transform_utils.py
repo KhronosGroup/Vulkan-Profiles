@@ -69,6 +69,7 @@ class StripBits(str, Enum):
     PROMOTED_EXTENSIONS = 'promoted-extensions'    # Removes extensions that are already promoted to the profile's target core Vulkan version.
     UNRATIFIED = 'unratified'                      # Removes extensions and extension structures that are not ratified for Vulkan.
     DEPENDS = 'depends'                            # Strips the capabilities whose condition the profile doesn't satisfy, including the capability blocks with a 'depends' condition.
+    FALSE_FEATURES = 'false-features'              # Removes the features set to false, which the profile doesn't require, e.g. for the Vulkan Profiles API library which would reject the devices supporting them.
 
 
 class AnalyseBits(str, Enum):
