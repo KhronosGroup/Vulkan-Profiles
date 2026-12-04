@@ -81,7 +81,7 @@ The header + source pair is written in the `--output-src` directory, or in the `
 
 The `--strip` option removes redundant capability structures from the profiles before generating the library: the Vulkan specification prohibits passing aliased feature structures together in the `VkDeviceCreateInfo` `pNext` chain, so `--strip` ensures that the generated library creates valid `VkDevice` instances. `--input-profiles` restricts the library to a comma-separated list of profiles, and `--debug` generates the library with debug messages reporting the unsupported capabilities when checking the support of a profile.
 
-`vkprofiles library` replaces the `gen_profiles_solution.py` python script, deprecated in Vulkan SDK 1.4.363 and removed in the December 2026 Vulkan SDK.
+`vkprofiles library` replaces the `gen_profiles_solution.py` python script, deprecated in Vulkan SDK 1.4.363 and will be removed in the February 2027 Vulkan SDK.
 
 For more information about the Vulkan Profiles library generation, see the [`library` command](../scripts/README.md#8-library) of the `vkprofiles` documentation, or use the command:
 
@@ -94,7 +94,7 @@ For more information about the Vulkan Profiles library generation, see the [`lib
 The typically expected usage of the Vulkan Profiles library is for applications to target a specific profile with their application and leave it to the Vulkan Profiles library to enable any necessary extensions and features required by that profile.
 
 The Vulkan Header version 1.4.358 introduced the `VpFunctions` object which broke backward compatibility with previous version of the library. The `VpFunctions` object enables using the Profiles API library with Vulkan functions provided external and dynamic Vulkan API loading.
-The `VpFunctions` API is stable. It's enabled by the `VP_USE_OBJECT` `#define`, which must be defined before including the library to use the API described below. Using the library without `VP_USE_OBJECT`, with the legacy API that has no `VpFunctions` object, is deprecated since Vulkan SDK 1.4.363, and the legacy API will be removed in the December 2026 Vulkan SDK.
+The `VpFunctions` API is stable. It's enabled by the `VP_USE_OBJECT` `#define`, which must be defined before including the library to use the API described below. Using the library without `VP_USE_OBJECT`, with the legacy API that has no `VpFunctions` object, is deprecated since Vulkan SDK 1.4.363, and the legacy API will be removed in the February 2027 Vulkan SDK.
 
 ```C++
     #define VP_USE_OBJECT 1
@@ -108,14 +108,23 @@ In order to use the Profiles API library, the application first has to create a 
     vpCreateFunctions(&createInfo, nullptr, &functions);
 ```
 
-`vpCreateFunctions` allocates the `VpFunctions` object; When `VK_NO_PROTOTYPES` is defined, the object must then be initialized with the global-level Vulkan functions (such as `vkCreateInstance` and `vkEnumerateInstanceExtensionProperties`) by calling `vpInitializeGlobalFunctions`:
+`vpCreateFunctions` allocates the `VpFunctions` object. When `VK_NO_PROTOTYPES` is defined, the object has no statically linked Vulkan functions: the application must provide at least the global-level `GetInstanceProcAddr`, `EnumerateInstanceExtensionProperties` and `CreateInstance` functions in `VpFunctionsCreateInfo`, otherwise `vpCreateFunctions` returns `VK_ERROR_INITIALIZATION_FAILED`:
 
 ```C++
-    VkResult result = vpInitializeGlobalFunctions(functions, dl.vkGetInstanceProcAddr);
+    VpFunctionsCreateInfo createInfo{};
+    createInfo.GetInstanceProcAddr = dl.vkGetInstanceProcAddr;
+    createInfo.EnumerateInstanceVersion = (PFN_vkEnumerateInstanceVersion)dl.vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceVersion");
+    createInfo.EnumerateInstanceExtensionProperties = (PFN_vkEnumerateInstanceExtensionProperties)dl.vkGetInstanceProcAddr(nullptr, "vkEnumerateInstanceExtensionProperties");
+    createInfo.CreateInstance = (PFN_vkCreateInstance)dl.vkGetInstanceProcAddr(nullptr, "vkCreateInstance");
+
+    VpFunctions functions = VK_NULL_HANDLE;
+    VkResult result = vpCreateFunctions(&createInfo, nullptr, &functions);
     assert(result == VK_SUCCESS);
 ```
 
-Alternatively, the Vulkan functions can be provided using `VpFunctionsCreateInfo`, eg:
+`vpInitializeGlobalFunctions(functions, GetInstanceProcAddr)` loads the same global-level functions from `GetInstanceProcAddr` into an existing `VpFunctions` object, e.g. to replace them.
+
+The Vulkan functions can also be provided using `VpFunctionsCreateInfo` when `VK_NO_PROTOTYPES` isn't defined, overriding the statically linked functions, eg:
 
 ```C++
     VpFunctionsCreateInfo createInfo{};
@@ -355,7 +364,7 @@ The `VpFunctionsCreateInfo` structure allows the application to explicitly provi
 
 #### `VK_NO_PROTOTYPES`
 
-When `VK_NO_PROTOTYPES` is defined, the `VpFunctions` object are not initialized with the default static Vulkan functions. As a result, Vulkan functions must be initialized either using `VpFunctionsCreateInfo` function pointers or using `vpInitializeGlobalFunctions` and `vpInitializeInstanceFunctions` functions. Otherwise, the profiles APIs will return a `VK_ERROR_INITIALIZATION_FAILED` error.
+When `VK_NO_PROTOTYPES` is defined, the `VpFunctions` object are not initialized with the default static Vulkan functions. As a result, the global-level Vulkan functions must be provided using the `VpFunctionsCreateInfo` function pointers, at least `GetInstanceProcAddr`, `EnumerateInstanceExtensionProperties` and `CreateInstance`, and the instance-level Vulkan functions loaded with `vpInitializeInstanceFunctions` once the instance is created. Otherwise, `vpCreateFunctions` and the profiles APIs return a `VK_ERROR_INITIALIZATION_FAILED` error.
 
 #### Loading instance-level functions
 
