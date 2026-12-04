@@ -36,7 +36,7 @@
   - `flags-as-numbers`: convert to flag bit names the flags written as numbers
   - `enums-as-numbers`: convert to enum value names the extension enum values written as numbers
   - `null-arrays`: convert to empty arrays the pointer arrays that `vulkaninfo --json` writes as `"NULL"`
-  - `unknown-extensions`: remove the extensions unknown to the Vulkan registry, such as the private extensions listed by `vulkaninfo --json`
+  - `unknown-extensions`: remove the extensions, structures and formats unknown to the Vulkan registry, such as the private extensions listed by `vulkaninfo --json` or the structures of the disabled `VK_KHR_portability_subset` extension
   - `undeclared-extension-structures`: remove the extension structures whose extension isn't declared in the capability block, including the extension name of a structure promoted to core, e.g. with the `KHR` suffix
   - `mismatching-aliases`: set the properties whose value differs between aliased structures to their least capable value, and with `mismatching-aliases-extra` the `exact` boolean properties to `false`
   - `unsupported-feature-properties`: set the properties of the unsupported features to their value for the devices not supporting the feature

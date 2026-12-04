@@ -227,6 +227,46 @@ class TestValidateWorkarounds(unittest.TestCase):
 
         self.assertEqual(apply_unknown_extensions_workaround(self.vk, report), [])
 
+    def test_unknown_structures_and_formats_workaround(self):
+        """The structures and formats unknown to the Vulkan registry are removed, and the known ones, including the aliases, are kept."""
+        report = {
+            "capabilities": {
+                "device": {
+                    "features": {
+                        "VkPhysicalDeviceVendorPrivateFeaturesNV": {"privateFeature": True},
+                        "VkPhysicalDeviceMaintenance5FeaturesKHR": {"maintenance5": True}
+                    },
+                    "properties": {
+                        "VkPhysicalDeviceVendorPrivatePropertiesNV": {"privateProperty": 1},
+                        "VkPhysicalDeviceDriverPropertiesKHR": {"driverID": "VK_DRIVER_ID_MOLTENVK"},
+                        "VkPhysicalDeviceProperties": {"deviceName": "Device"}
+                    },
+                    "formats": {
+                        "VK_FORMAT_R8_UNORM": {
+                            "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]},
+                            "VkFormatPropertiesVendorPrivateNV": {"privateFeatures": 1}
+                        },
+                        "VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT": {
+                            "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+                        },
+                        "VK_FORMAT_VENDOR_PRIVATE_NV": {
+                            "VkFormatProperties": {"optimalTilingFeatures": ["VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT"]}
+                        }
+                    }
+                }
+            }
+        }
+        changes = apply_unknown_extensions_workaround(self.vk, report)
+
+        self.assertEqual(len(changes), 4)
+        block = report["capabilities"]["device"]
+        self.assertEqual(list(block["features"].keys()), ["VkPhysicalDeviceMaintenance5FeaturesKHR"])
+        self.assertEqual(list(block["properties"].keys()), ["VkPhysicalDeviceDriverPropertiesKHR", "VkPhysicalDeviceProperties"])
+        self.assertEqual(list(block["formats"].keys()), ["VK_FORMAT_R8_UNORM", "VK_FORMAT_A4R4G4B4_UNORM_PACK16_EXT"])
+        self.assertEqual(list(block["formats"]["VK_FORMAT_R8_UNORM"].keys()), ["VkFormatProperties"])
+
+        self.assertEqual(apply_unknown_extensions_workaround(self.vk, report), [])
+
     def test_undeclared_extension_structures_workaround(self):
         """
         The extension structures whose extension the block doesn't declare are removed, and the declared and core
