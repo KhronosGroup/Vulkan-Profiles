@@ -7114,6 +7114,7 @@ class VulkanProfilesLayerGenerator():
 
     def create_var_name(self, struct):
         nv = struct.endswith("NV")
+        amd = struct.endswith("AMD")
         arm = struct.endswith("ARM")
         ext = struct.endswith("EXT")
         var_name = ''
@@ -7158,6 +7159,10 @@ class VulkanProfilesLayerGenerator():
             var_name += 'ext_'
         if (var_name == 'physical_device_opacity_micromap_properties_' or var_name == 'physical_device_opacity_micromap_features_') and ext:
             var_name += 'ext_'
+        if (var_name == 'physical_device_cooperative_vector_features_' and nv):
+            var_name += 'nv_'
+        if (var_name == 'physical_device_shader_early_and_late_fragment_tests_features_' and amd):
+            var_name += 'amd_'
         return var_name
 
     def get_limittype_class(self, limittype):
