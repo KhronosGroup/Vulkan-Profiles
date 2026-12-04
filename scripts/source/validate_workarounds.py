@@ -209,22 +209,44 @@ def apply_null_arrays_workaround(vk: VulkanObject, json_data: dict) -> list[str]
 
 def apply_unknown_extensions_workaround(vk: VulkanObject, json_data: dict) -> list[str]:
     """
-    Removes the extensions unknown to the Vulkan registry from the capability blocks, e.g. the private
-    VK_NV_internal_nvpresent and VK_NV_disk_cache_utils extensions that vulkaninfo writes from the extensions the
-    driver exposes. Returns the description of each change.
+    Removes the extensions, the structures and the formats unknown to the Vulkan registry from the capability blocks,
+    e.g. the private VK_NV_internal_nvpresent and VK_NV_disk_cache_utils extensions that vulkaninfo writes from the
+    extensions the driver exposes, or the VkPhysicalDevicePortabilitySubsetPropertiesKHR of the device reports
+    written when VK_KHR_portability_subset wasn't disabled. Returns the description of each change.
     """
+    struct_names = {name for struct in vk.structs.values() for name in [struct.name] + struct.aliases}
+    format_names = {name for field in vk.enums["VkFormat"].fields for name in [field.name] + field.aliases}
+
+    def remove_unknown_structs(structs: dict, location: str):
+        for struct_name in list(structs.keys()):
+            if struct_name in struct_names:
+                continue
+            changes.append(f"{location} -> {struct_name}: removed, unknown to the Vulkan registry")
+            del structs[struct_name]
+
     changes = []
     for block_name, block in json_data.get("capabilities", {}).items():
         if not isinstance(block, dict):
             continue
         extensions = block.get("extensions")
-        if not isinstance(extensions, dict):
-            continue
-        for ext_name in list(extensions.keys()):
-            if ext_name in vk.extensions:
-                continue
-            changes.append(f"capabilities -> {block_name} -> extensions -> {ext_name}: removed, unknown to the Vulkan registry")
-            del extensions[ext_name]
+        if isinstance(extensions, dict):
+            for ext_name in list(extensions.keys()):
+                if ext_name in vk.extensions:
+                    continue
+                changes.append(f"capabilities -> {block_name} -> extensions -> {ext_name}: removed, unknown to the Vulkan registry")
+                del extensions[ext_name]
+        for category in ("features", "properties"):
+            structs = block.get(category)
+            if isinstance(structs, dict):
+                remove_unknown_structs(structs, f"capabilities -> {block_name} -> {category}")
+        formats = block.get("formats")
+        if isinstance(formats, dict):
+            for format_name in list(formats.keys()):
+                if format_name not in format_names:
+                    changes.append(f"capabilities -> {block_name} -> formats -> {format_name}: removed, unknown to the Vulkan registry")
+                    del formats[format_name]
+                elif isinstance(formats[format_name], dict):
+                    remove_unknown_structs(formats[format_name], f"capabilities -> {block_name} -> formats -> {format_name}")
     return changes
 
 
