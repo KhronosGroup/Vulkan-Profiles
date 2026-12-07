@@ -75,6 +75,9 @@
 - Fix `vkprofiles doc` skipping the profiles with alternative capability blocks, such as `VP_KHR_roadmap_2024`, `VP_KHR_roadmap_2026` and `VP_ANDROID_vulkan_profile_2025`: their alternative capability blocks are listed in an "Alternative Requirements" section
 - Fix the Profiles layer reporting the instance extensions of a profile as device extensions and failing to load the profile with `debug_fail_on_error`: the instance extensions are ignored with a warning, as the layer can't override them
 - Fix the Vulkan Profiles API library rejecting the devices supporting a feature a profile sets to false, e.g. `protectedMemory` and `shaderInt64` of the `VP_LUNARG_desktop_baseline` profiles: `vkprofiles library --strip` removes the features set to false
+- Fix the Profiles layer comparing the profile features to the simulated default values instead of the device features with `DEFAULT_FEATURE_VALUES_FALSE` and `DEFAULT_FEATURE_VALUES_SPECIFICATION`, reporting every feature of the profile as not supported by the device and refusing the device with `debug_fail_on_error` #1132
+- Fix the Profiles layer refusing with `debug_fail_on_error` the devices supporting a feature a profile sets to false, the profile doesn't require the feature
+- Fix the Profiles layer refusing with `debug_fail_on_error` the devices not supporting an extension of the profile without reporting the extension
 
 ### Profiles:
 - Add VP_ANDROID_18_requirements profile

@@ -92,6 +92,7 @@ INCLUDES_HEADER = '''
 #include <cctype>
 #include <cstddef>
 #include <cstdio>
+#include <cstdint>
 #include <cstring>
 #include <filesystem>
 #include <functional>
@@ -217,6 +218,21 @@ class PhysicalDeviceData {
     }
 
     VkInstance instance() const { return instance_; }
+
+    // The device value of a VkBool32 member of this PDD structures: the profile values are compared to the device values,
+    // while the simulated features don't start from the device features when default_feature_values isn't DEFAULT_FEATURE_VALUES_DEVICE
+    VkBool32 GetDeviceValue(const VkBool32 *member) const {
+        const std::uintptr_t begin = reinterpret_cast<std::uintptr_t>(this);
+        const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(member);
+        if (device_ == nullptr || address < begin || address + sizeof(VkBool32) > begin + sizeof(PhysicalDeviceData)) {
+            return *member;
+        }
+        // The device PDD has the same layout, the member has the same offset
+        return *reinterpret_cast<const VkBool32 *>(reinterpret_cast<const uint8_t *>(device_.get()) + (address - begin));
+    }
+
+    // The physical device properties and features, when the simulated features don't start from the device features
+    std::unique_ptr<PhysicalDeviceData> device_;
 
     MapOfVkExtensionProperties device_extensions_{};
     MapOfVkFormatProperties device_formats_{};
@@ -409,18 +425,22 @@ WARN_FUNCTIONS = '''
     }
 
     static bool WarnIfNotEqualBool(ProfileLayerSettings *layer_settings, bool enable_warnings, const char* device_name, const char *cap_name, const bool new_value, const bool old_value, const bool not_modifiable) {
-        if (new_value != old_value) {
-            if (enable_warnings) {
-                if (not_modifiable) {
+        if (not_modifiable) {
+            if (new_value != old_value) {
+                if (enable_warnings) {
                     LogMessage(layer_settings, DEBUG_REPORT_WARNING_BIT,
                         "'%s' is not modifiable but the profile value (%s) is different from the device (%s) value (%s)\\n", cap_name, new_value ? "true" : "false", device_name, old_value ? "true" : "false");
-                } else if (new_value) {
-                    LogMessage(layer_settings, DEBUG_REPORT_WARNING_BIT,
-                        "'%s' profile value is enabled in the profile, but the device (%s) does not support it\\n", cap_name, device_name);
                 }
+                return true;
+            }
+        } else if (new_value && !old_value) {
+            if (enable_warnings) {
+                LogMessage(layer_settings, DEBUG_REPORT_WARNING_BIT,
+                    "'%s' profile value is enabled in the profile, but the device (%s) does not support it\\n", cap_name, device_name);
             }
             return true;
         }
+        // A profile value set to false is met by any device: the profile doesn't require the capability
         return false;
     }
 
@@ -775,7 +795,10 @@ GET_VALUE_FUNCTIONS = '''
         if (value.isBool()) {
             const bool new_value = value.asBool();
             if (warn_func) {
-                if (warn_func(&layer_settings, requested_profile, device_name, name, new_value, *dest, not_modifiable)) {
+                // The VkBool32 members are compared to the device values, not to the simulated values that
+                // default_feature_values may not start from the device values
+                const uint32_t device_value = pdd_ != nullptr ? pdd_->GetDeviceValue(dest) : *dest;
+                if (warn_func(&layer_settings, requested_profile, device_name, name, new_value, device_value, not_modifiable)) {
                     valid = false;
                 }
             }
@@ -1951,6 +1974,10 @@ VkResult JsonLoader::ReadProfile(const char *device_name, const Json::Value& roo
                         bool supported_on_device = pdd_->device_extensions_.count(e) > 0;
 
                         if (!supported_on_device) {
+                            if (enable_warnings) {
+                                LogMessage(&layer_settings, DEBUG_REPORT_WARNING_BIT,
+                                    "'%s' extension is required by the profile, but the device (%s) does not support it\\n", e.c_str(), device_name);
+                            }
                             failed = true;
                         }
                         pdd_->map_of_extension_properties_.insert({e, extension});
@@ -3842,6 +3869,42 @@ static void LoadVideoProfiles(VkInstance instance, VkPhysicalDevice pd, Physical
 }
 '''
 
+QUERY_PHYSICAL_DEVICE_DATA_BEGIN = '''
+// Initialize the PDD properties, and the PDD features when query_features is true, to the actual Vulkan implementation's values
+static void QueryPhysicalDeviceData(VkInstance instance, VkPhysicalDevice physical_device, PhysicalDeviceData &pdd, bool query_features) {
+    const auto dt = instance_dispatch_table(instance);
+
+    const uint32_t effective_api_version = pdd.GetEffectiveVersion();
+    const bool api_version_above_1_1 = effective_api_version >= VK_API_VERSION_1_1;
+    const bool api_version_above_1_2 = effective_api_version >= VK_API_VERSION_1_2;
+    const bool api_version_above_1_3 = effective_api_version >= VK_API_VERSION_1_3;
+    const bool api_version_above_1_4 = effective_api_version >= VK_API_VERSION_1_4;
+
+    VkPhysicalDeviceProperties2KHR property_chain = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2_KHR};
+    VkPhysicalDeviceFeatures2KHR feature_chain = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2_KHR};
+    VkPhysicalDeviceMemoryProperties2KHR memory_chain = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2_KHR};
+
+#ifdef VK_KHR_portability_subset
+    if (PhysicalDeviceData::HasExtension(&pdd, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME)) {
+        property_chain.pNext = &(pdd.physical_device_portability_subset_properties_);
+        feature_chain.pNext = &(pdd.physical_device_portability_subset_features_);
+    }
+#endif  // VK_KHR_portability_subset
+'''
+
+QUERY_PHYSICAL_DEVICE_DATA_END = '''
+    dt->GetPhysicalDeviceProperties2(physical_device, &property_chain);
+    if (query_features) {
+        dt->GetPhysicalDeviceFeatures2(physical_device, &feature_chain);
+    }
+    dt->GetPhysicalDeviceMemoryProperties2(physical_device, &memory_chain);
+
+    pdd.physical_device_properties_ = property_chain.properties;
+    pdd.physical_device_features_ = feature_chain.features;
+    pdd.physical_device_memory_properties_ = memory_chain.memoryProperties;
+}
+'''
+
 ENUMERATE_PHYSICAL_DEVICES_BEGIN = '''
 VKAPI_ATTR VkResult VKAPI_CALL EnumeratePhysicalDevices(VkInstance instance, uint32_t *pPhysicalDeviceCount,
                                                         VkPhysicalDevice *pPhysicalDevices) {
@@ -3887,52 +3950,26 @@ VKAPI_ATTR VkResult VKAPI_CALL EnumeratePhysicalDevices(VkInstance instance, uin
             pdd.simulation_extensions_ = pdd.device_extensions_;
 
             dt->GetPhysicalDeviceProperties(physical_device, &pdd.physical_device_properties_);
-            uint32_t effective_api_version = pdd.GetEffectiveVersion();
-            bool api_version_above_1_1 = effective_api_version >= VK_API_VERSION_1_1;
-            bool api_version_above_1_2 = effective_api_version >= VK_API_VERSION_1_2;
-            bool api_version_above_1_3 = effective_api_version >= VK_API_VERSION_1_3;
-            bool api_version_above_1_4 = effective_api_version >= VK_API_VERSION_1_4;
 
             ::device_has_astc_hdr = ::PhysicalDeviceData::HasExtension(&pdd, VK_EXT_TEXTURE_COMPRESSION_ASTC_HDR_EXTENSION_NAME);
             ::device_has_pvrtc = ::PhysicalDeviceData::HasExtension(&pdd, VK_IMG_FORMAT_PVRTC_EXTENSION_NAME);
 
             // Initialize PDD members to the actual Vulkan implementation's defaults.
-            {
-                VkPhysicalDeviceProperties2KHR property_chain = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2_KHR};
-                VkPhysicalDeviceFeatures2KHR feature_chain = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2_KHR};
-                VkPhysicalDeviceMemoryProperties2KHR memory_chain = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2_KHR};
+            const bool device_feature_values = layer_settings->simulate.default_feature_values == DEFAULT_FEATURE_VALUES_DEVICE;
+            QueryPhysicalDeviceData(instance, physical_device, pdd, device_feature_values);
 
-#ifdef VK_KHR_portability_subset
-                if (PhysicalDeviceData::HasExtension(&pdd, VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME)) {
-                    property_chain.pNext = &(pdd.physical_device_portability_subset_properties_);
-                    feature_chain.pNext = &(pdd.physical_device_portability_subset_features_);
-                }
-#endif  // VK_KHR_portability_subset
-'''
-
-ENUMERATE_PHYSICAL_DEVICES_MIDDLE = '''
-                if (pdd.GetEffectiveVersion() >= VK_API_VERSION_1_1) {
-                    dt->GetPhysicalDeviceProperties2(physical_device, &property_chain);
-                    if (layer_settings->simulate.default_feature_values == DEFAULT_FEATURE_VALUES_DEVICE) {
-                        dt->GetPhysicalDeviceFeatures2(physical_device, &feature_chain);
-                    }
-                    dt->GetPhysicalDeviceMemoryProperties2(physical_device, &memory_chain);
-                } else {
-                    dt->GetPhysicalDeviceProperties2(physical_device, &property_chain);
-                    if (layer_settings->simulate.default_feature_values == DEFAULT_FEATURE_VALUES_DEVICE) {
-                        dt->GetPhysicalDeviceFeatures2(physical_device, &feature_chain);
-                    }
-                    dt->GetPhysicalDeviceMemoryProperties2(physical_device, &memory_chain);
-                }
-
-                pdd.physical_device_properties_ = property_chain.properties;
-                pdd.physical_device_features_ = feature_chain.features;
-                pdd.physical_device_memory_properties_ = memory_chain.memoryProperties;
+            // The simulated features don't start from the device features, the profile features are compared to the device features
+            if (!device_feature_values) {
+                pdd.device_.reset(new PhysicalDeviceData(instance));
+                pdd.device_->device_extensions_ = pdd.device_extensions_;
+                pdd.device_->physical_device_properties_ = pdd.physical_device_properties_;
+                QueryPhysicalDeviceData(instance, physical_device, *pdd.device_, true);
             }
 
-            ::device_has_astc = pdd.physical_device_features_.textureCompressionASTC_LDR == VK_TRUE;
-            ::device_has_bc = pdd.physical_device_features_.textureCompressionBC == VK_TRUE;
-            ::device_has_etc2 = pdd.physical_device_features_.textureCompressionETC2 == VK_TRUE;
+            const VkPhysicalDeviceFeatures &device_features = pdd.device_ ? pdd.device_->physical_device_features_ : pdd.physical_device_features_;
+            ::device_has_astc = device_features.textureCompressionASTC_LDR == VK_TRUE;
+            ::device_has_bc = device_features.textureCompressionBC == VK_TRUE;
+            ::device_has_etc2 = device_features.textureCompressionETC2 == VK_TRUE;
 
             if (layer_settings->simulate.capabilities & SIMULATE_FORMATS_BIT) {
                 LoadDeviceFormats(instance, &pdd, physical_device, &pdd.device_formats_, &pdd.device_formats_3_);
@@ -6721,7 +6758,7 @@ class VulkanProfilesLayerGenerator():
         return gen
 
     def generate_enumerate_physical_device(self):
-        gen = ENUMERATE_PHYSICAL_DEVICES_BEGIN
+        gen = QUERY_PHYSICAL_DEVICE_DATA_BEGIN
 
         for ext, properties, features in self.extension_structs:
             if ext == 'VK_KHR_portability_subset': # portability subset can be emulated and is handled differently
@@ -6735,7 +6772,9 @@ class VulkanProfilesLayerGenerator():
             version = self.registry.structs[feature].definedByVersion
             gen += self.generate_physical_device_chain_case(None, version, [], [feature])
 
-        gen += ENUMERATE_PHYSICAL_DEVICES_MIDDLE
+        gen += QUERY_PHYSICAL_DEVICE_DATA_END
+
+        gen += ENUMERATE_PHYSICAL_DEVICES_BEGIN
 
         for i in range(self.registry.headerVersionNumber.major):
             version_major = i + 1
@@ -6783,7 +6822,7 @@ class VulkanProfilesLayerGenerator():
     def generate_physical_device_chain_case(self, ext, version, property_names, feature_names):
         gen = self.generate_platform_protect_begin(ext)
         if ext:
-            gen += '\n                if ('
+            gen += '\n    if ('
             first = True
             for promotedTo in [ext] + self.registry.getExtensionPromotedToExtensionList(ext):
                 if first:
@@ -6795,16 +6834,16 @@ class VulkanProfilesLayerGenerator():
                 gen += ')'
             gen += ') {\n'
         else:
-            gen += '\n                if (api_version_above_' + str(version.major) + '_' + str(version.minor) + ') {\n'
+            gen += '\n    if (api_version_above_' + str(version.major) + '_' + str(version.minor) + ') {\n'
         for property_name in property_names:
             name = self.create_var_name(property_name)
-            gen += '                    pdd.' + name + '.pNext = property_chain.pNext;\n\n'
-            gen += '                    property_chain.pNext = &(pdd.' + name + ');\n'
+            gen += '        pdd.' + name + '.pNext = property_chain.pNext;\n\n'
+            gen += '        property_chain.pNext = &(pdd.' + name + ');\n'
         for feature_name in feature_names:
             name = self.create_var_name(feature_name)
-            gen += '                    pdd.' + name + '.pNext = feature_chain.pNext;\n\n'
-            gen += '                    feature_chain.pNext = &(pdd.' + name + ');\n'
-        gen += '                }\n'
+            gen += '        pdd.' + name + '.pNext = feature_chain.pNext;\n\n'
+            gen += '        feature_chain.pNext = &(pdd.' + name + ');\n'
+        gen += '    }\n'
         gen += self.generate_platform_protect_end(ext)
         return gen
 

@@ -1,0 +1,40 @@
+{
+    "$schema": "https://schema.khronos.org/vulkan/profiles-0.8.0-204.json#",
+    "capabilities": {
+        "baseline": {
+            "features": {
+                "VkPhysicalDeviceFeatures": {
+                    "independentBlend": true,
+                    "samplerAnisotropy": false
+                }
+            }
+        }
+    },
+    "profiles": {
+        "VP_LUNARG_test_feature_comparison": {
+            "version": 1,
+            "api-version": "1.0.198",
+            "label": "Feature comparison",
+            "description": "Unit test file",
+            "contributors": {
+                "Christophe Riccio": {
+                    "company": "LunarG",
+                    "email": "christophe@lunarg.com",
+                    "github": "christophe-lunarg",
+                    "contact": true
+                }
+            },
+            "history": [
+                {
+                    "revision": 1,
+                    "date": "2026-12-07",
+                    "author": "Christophe Riccio",
+                    "comment": "Initial revision"
+                }
+            ],
+            "capabilities": [
+                "baseline"
+            ]
+        }
+    }
+}
