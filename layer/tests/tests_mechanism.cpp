@@ -948,6 +948,61 @@ TEST_F(TestsMechanism, default_values_device) {
     inst_builder.reset();
 }
 
+TEST_F(TestsMechanism, default_feature_values_device_comparison) {
+    TEST_DESCRIPTION("Test that the profile features are compared to the device features whatever the default_feature_values setting");
+
+    // The profile requires independentBlend and sets samplerAnisotropy to false
+    const char* profile_file_data = JSON_TEST_FILES_PATH "VP_LUNARG_test_feature_comparison.json";
+    const char* profile_name_data = "VP_LUNARG_test_feature_comparison";
+    const std::vector<const char*> simulate_capabilities = {"SIMULATE_FEATURES_BIT"};
+    VkBool32 debug_fail_on_error = VK_TRUE;
+
+    for (const char* default_feature_values_data :
+         {"DEFAULT_FEATURE_VALUES_DEVICE", "DEFAULT_FEATURE_VALUES_FALSE", "DEFAULT_FEATURE_VALUES_SPECIFICATION"}) {
+        profiles_test::VulkanInstanceBuilder inst_builder;
+
+        const std::vector<VkLayerSettingEXT> settings = {
+            {kLayerName, kLayerSettingsProfileFile, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_file_data},
+            {kLayerName, kLayerSettingsProfileName, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &profile_name_data},
+            {kLayerName, kLayerSettingsSimulateCapabilities, VK_LAYER_SETTING_TYPE_STRING_EXT,
+             static_cast<uint32_t>(simulate_capabilities.size()), &simulate_capabilities[0]},
+            {kLayerName, kLayerSettingsDefaultFeatureValues, VK_LAYER_SETTING_TYPE_STRING_EXT, 1, &default_feature_values_data},
+            {kLayerName, kLayerSettingsDebugFailOnError, VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &debug_fail_on_error}};
+
+        ASSERT_EQ(inst_builder.init(settings), VK_SUCCESS);
+
+        // The layer refuses the physical devices when one of them doesn't meet the profile
+        uint32_t native_count = 0;
+        ASSERT_EQ(vkEnumeratePhysicalDevices(inst_builder.getInstance(profiles_test::MODE_NATIVE), &native_count, nullptr), VK_SUCCESS);
+        std::vector<VkPhysicalDevice> native_gpus(native_count);
+        ASSERT_EQ(vkEnumeratePhysicalDevices(inst_builder.getInstance(profiles_test::MODE_NATIVE), &native_count, native_gpus.data()),
+                  VK_SUCCESS);
+        const bool supported = std::all_of(native_gpus.begin(), native_gpus.end(), [](VkPhysicalDevice native_gpu) {
+            VkPhysicalDeviceFeatures native_features{};
+            vkGetPhysicalDeviceFeatures(native_gpu, &native_features);
+            return native_features.independentBlend == VK_TRUE;
+        });
+
+        // The profile features are compared to the device features, not to the simulated default values:
+        // a device supporting independentBlend meets the profile, whether it supports samplerAnisotropy or not
+        VkPhysicalDevice gpu = VK_NULL_HANDLE;
+        const VkResult result = inst_builder.getPhysicalDevice(profiles_test::MODE_PROFILE, &gpu);
+        if (!supported) {
+            EXPECT_EQ(result, VK_ERROR_INITIALIZATION_FAILED) << default_feature_values_data;
+            inst_builder.reset();
+            continue;
+        }
+        ASSERT_EQ(result, VK_SUCCESS) << default_feature_values_data;
+
+        VkPhysicalDeviceFeatures features{};
+        vkGetPhysicalDeviceFeatures(gpu, &features);
+        EXPECT_EQ(features.independentBlend, VK_TRUE) << default_feature_values_data;
+        EXPECT_EQ(features.samplerAnisotropy, VK_FALSE) << default_feature_values_data;
+
+        inst_builder.reset();
+    }
+}
+
 TEST_F(TestsMechanism, instance_extension_ignored) {
     TEST_DESCRIPTION("Test that the instance extensions of a profile are not reported as device extensions and don't fail the profile");
 
