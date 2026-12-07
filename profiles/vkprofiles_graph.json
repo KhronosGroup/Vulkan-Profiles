@@ -311,30 +311,30 @@
             }
         },
         {
-            "id": "library_spec_release",
-            "description": "Generate Roadmap and Minimum Requirements Vulkan Profiles header (Release)",
+            "id": "library_capsviewer_release",
+            "description": "Generate the Vulkan Profiles header of the Vulkan Caps Viewer, with the Roadmap, Minimum Requirements and Android profiles (Release)",
             "depends_on": [ "validate_profiles" ],
             "command": "library",
             "args": {
                 "input": "profiles/build",
-                "input-profiles": "VP_KHR_roadmap_2022,VP_KHR_roadmap_2024,VP_KHR_roadmap_2026,VP_LUNARG_minimum_requirements_1_0,VP_LUNARG_minimum_requirements_1_1,VP_LUNARG_minimum_requirements_1_2,VP_LUNARG_minimum_requirements_1_3,VP_LUNARG_minimum_requirements_1_4",
+                "input-profiles": "VP_KHR_roadmap_2022,VP_KHR_roadmap_2024,VP_KHR_roadmap_2026,VP_LUNARG_minimum_requirements_1_0,VP_LUNARG_minimum_requirements_1_1,VP_LUNARG_minimum_requirements_1_2,VP_LUNARG_minimum_requirements_1_3,VP_LUNARG_minimum_requirements_1_4,VP_ANDROID_vulkan_profile_2021,VP_ANDROID_vulkan_profile_2022,VP_ANDROID_vulkan_profile_2025",
                 "output": "library/include/vulkan",
-                "output-filename": "spec_vulkan_profiles",
+                "output-filename": "capsviewer_vulkan_profiles",
                 "mode": [ "header-only" ],
                 "strip": true,
                 "config": "release"
             }
         },
         {
-            "id": "library_spec_debug",
-            "description": "Generate Roadmap and Minimum Requirements Vulkan Profiles header (Debug)",
+            "id": "library_capsviewer_debug",
+            "description": "Generate the Vulkan Profiles header of the Vulkan Caps Viewer, with the Roadmap, Minimum Requirements and Android profiles (Debug)",
             "depends_on": [ "validate_profiles" ],
             "command": "library",
             "args": {
                 "input": "profiles/build",
-                "input-profiles": "VP_KHR_roadmap_2022,VP_KHR_roadmap_2024,VP_KHR_roadmap_2026,VP_LUNARG_minimum_requirements_1_0,VP_LUNARG_minimum_requirements_1_1,VP_LUNARG_minimum_requirements_1_2,VP_LUNARG_minimum_requirements_1_3,VP_LUNARG_minimum_requirements_1_4",
+                "input-profiles": "VP_KHR_roadmap_2022,VP_KHR_roadmap_2024,VP_KHR_roadmap_2026,VP_LUNARG_minimum_requirements_1_0,VP_LUNARG_minimum_requirements_1_1,VP_LUNARG_minimum_requirements_1_2,VP_LUNARG_minimum_requirements_1_3,VP_LUNARG_minimum_requirements_1_4,VP_ANDROID_vulkan_profile_2021,VP_ANDROID_vulkan_profile_2022,VP_ANDROID_vulkan_profile_2025",
                 "output": "library/include/vulkan",
-                "output-filename": "spec_vulkan_profiles_debug",
+                "output-filename": "capsviewer_vulkan_profiles_debug",
                 "mode": [ "header-only" ],
                 "strip": true,
                 "config": "debug"
