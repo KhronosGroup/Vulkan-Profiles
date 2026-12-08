@@ -28,7 +28,7 @@ from vulkan_object import VulkanObject
 from source.vulkan_object_version import VK_VERSION
 from source.generate_api_library import LibraryMember
 from source.generate_profiles_doc import DocRegistry, DocStruct
-from source.vulkan_object_utils import StructCapabilityAlias, gatherCapabilityAliases, parse_property_value
+from source.vulkan_object_utils import StructCapabilityAlias, gatherCapabilityAliases, gatherStructsDifferingByVendorTag, gatherStructsPromotedDifferently, get_struct_vendor_priority, getStructNameWithoutVendorTag, getStructVendorTag, parse_property_value
 
 # Returned structures with count + pointer to array members, the VkFormatProperties2 pNext chain ones are generated separately
 STRUCTS_DISALLOWED = [ 'VkDrmFormatModifierPropertiesListEXT', 'VkDrmFormatModifierPropertiesList2EXT' ]
@@ -4160,6 +4160,26 @@ def genCConditionForFlags(condition, variable):
     return c_cond
 
 
+def create_struct_var_name(struct: str) -> str:
+    """The snake case name of a structure without its Vk prefix and vendor tag, e.g. physical_device_mesh_shader_features_."""
+    var_name = ''
+    while struct[-1].isupper():
+        struct = struct[:-1]
+    c = 0
+    while c < len(struct):
+        upper = struct[c].isupper()
+        number = struct[c].isdigit()
+        if upper or number:
+            var_name += '_'
+            while c < len(struct) and (upper and struct[c].isupper() or number and struct[c].isdigit()):
+                var_name += struct[c].lower()
+                c += 1
+        else:
+            var_name += struct[c]
+            c += 1
+    return var_name[4:] + '_'
+
+
 class LayerVersion():
     """An API version, with the names the generated code uses for it."""
     def __init__(self, version: VK_VERSION):
@@ -4291,6 +4311,45 @@ class LayerRegistry():
 
         self.videoCodecsByValue = self.doc.videoCodecsByValue
         self.videoCodecsByStructName = self.doc.videoCodecsByStructName
+
+        self.structVarNameSuffixes = self.getStructVarNameSuffixes()
+
+    def getStructVarNameSuffixes(self) -> dict[str, str]:
+        """The vendor suffixes keeping apart the PhysicalDeviceData members of the structures whose names differ only by their vendor tag.
+
+        The members are named from the structure names without vendor tag, so the aliases of a structure share its member, e.g. the
+        structures of an extension promoted identically, see getExtensionAliasType(). The structures of an extension promoted
+        differently, see gatherStructsPromotedDifferently(), get their vendor tag as suffix, the promotion target structure keeps
+        the member name without suffix, e.g. physical_device_cooperative_vector_features_nv_ and
+        physical_device_cooperative_vector_features_.
+
+        vk.xml doesn't declare the promotion of every extension, e.g. VK_NV_mesh_shader to VK_EXT_mesh_shader: of the other
+        structures differing only by their vendor tag, the structure with the most ratified vendor tag (none, KHR, then EXT), else
+        the first defined, keeps the member name without suffix.
+        """
+        suffixes: dict[str, str] = dict()
+        def addSuffix(names: list[str]) -> None:
+            for name in names:
+                suffixes[name] = getStructVendorTag(self.vk, name).lower() + '_'
+
+        structsByBaseName = gatherStructsDifferingByVendorTag(self.vk)
+
+        # The structures of the extensions promoted differently
+        for extension in self.vk.extensions:
+            for struct in gatherStructsPromotedDifferently(self.vk, extension):
+                addSuffix(structsByBaseName.get(getStructNameWithoutVendorTag(self.vk, struct), {}).get(struct, []))
+
+        # The structures of the extensions without declared promotion
+        for baseName, namesByStruct in structsByBaseName.items():
+            remaining = [ struct for struct, names in namesByStruct.items() if not any(name in suffixes for name in names) ]
+            if len(remaining) < 2:
+                continue
+            # The structures are in VulkanObject order, min() keeps the first defined on equal priority
+            kept = min(remaining, key = lambda struct: min(get_struct_vendor_priority(self.vk, name) for name in namesByStruct[struct]))
+            for struct in remaining:
+                if struct != kept:
+                    addSuffix(namesByStruct[struct])
+        return suffixes
 
     def getNonAliasTypeName(self, alias: str, types: dict) -> str:
         return types[alias].aliases[0]
@@ -7152,56 +7211,14 @@ class VulkanProfilesLayerGenerator():
         return False
 
     def create_var_name(self, struct):
-        nv = struct.endswith("NV")
-        amd = struct.endswith("AMD")
-        arm = struct.endswith("ARM")
-        ext = struct.endswith("EXT")
-        var_name = ''
-        while struct[-1].isupper():
-            struct = struct[:-1]
-        c = 0
-        while c < len(struct):
-            upper = struct[c].isupper()
-            number = struct[c].isdigit()
-            if upper or number:
-                var_name += '_'
-                while c < len(struct) and (upper and struct[c].isupper() or number and struct[c].isdigit()):
-                    var_name += struct[c].lower()
-                    c += 1
-            else:
-                var_name += struct[c]
-                c += 1
-        var_name = var_name[4:] + '_'
+        # Structures promoted differently from a vendor extension get a vendor suffix, see LayerRegistry.getStructVarNameSuffixes()
+        var_name = create_struct_var_name(struct) + self.registry.structVarNameSuffixes.get(struct, '')
 
         # Exceptions
         if var_name == 'physical_device_shader_float_16_int_8_features_':
             var_name = 'physical_device_float_16_int_8_features_'
         if 'queue_family_' in var_name:
             var_name = 'arrayof_queue_family_properties_[i].' + var_name.replace('queue_family_', '')
-        if (var_name == 'physical_device_mesh_shader_features_' or var_name == 'physical_device_mesh_shader_properties_') and nv:
-            var_name += 'nv_'
-        if (var_name == 'physical_device_cooperative_matrix_features_' or var_name == 'physical_device_cooperative_matrix_properties_') and nv:
-            var_name += 'nv_'
-        if (var_name == 'physical_device_device_generated_commands_properties_' or var_name == 'physical_device_device_generated_commands_features_') and nv:
-            var_name += 'nv_'
-        if (var_name == 'physical_device_copy_memory_indirect_features_' or var_name == 'physical_device_copy_memory_indirect_features_') and nv:
-            var_name += 'nv_'
-        if (var_name == 'physical_device_shader_core_properties_' and arm):
-            var_name += 'arm_'
-        if (var_name == 'physical_device_vertex_attribute_divisor_properties_' and ext):
-            var_name += 'ext_'
-        if (var_name == 'physical_device_ray_tracing_invocation_reorder_properties_' and nv):
-            var_name += 'nv_'
-        if (var_name == 'physical_device_ray_tracing_invocation_reorder_features_' and nv):
-            var_name += 'nv_'
-        if (var_name == 'physical_device_fault_features_' and ext):
-            var_name += 'ext_'
-        if (var_name == 'physical_device_opacity_micromap_properties_' or var_name == 'physical_device_opacity_micromap_features_') and ext:
-            var_name += 'ext_'
-        if (var_name == 'physical_device_cooperative_vector_features_' and nv):
-            var_name += 'nv_'
-        if (var_name == 'physical_device_shader_early_and_late_fragment_tests_features_' and amd):
-            var_name += 'amd_'
         return var_name
 
     def get_limittype_class(self, limittype):
