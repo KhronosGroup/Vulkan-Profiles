@@ -45,6 +45,14 @@ from source.vulkan_object_utils import (
     gatherRequiredFeaturesForVersion,
     getExtensionPromotedTo,
     getStructDefiningExtensions,
+    gatherExtensionPromotionTargets,
+    ExtensionAliasType,
+    getExtensionAliasType,
+    gatherStructsPromotedDifferently,
+    getStructVendorTag,
+    getStructNameWithoutVendorTag,
+    are_structs_promoted_identically,
+    gatherStructsDifferingByVendorTag,
     is_member_list_or_bitmask,
     parse_property_value,
     get_member_unsupported_default
@@ -65,6 +73,156 @@ class TestVulkanObjectUtils(unittest.TestCase):
 
         promoted_none = getExtensionPromotedTo(vk, "VK_EXT_debug_report")
         self.assertEqual(promoted_none, [])
+
+    def testGatherExtensionPromotionTargets(self):
+        vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
+
+        # Promoted to an extension promoted to core: the whole chain
+        self.assertEqual(gatherExtensionPromotionTargets(vk, "VK_EXT_vertex_attribute_divisor"), ["VK_KHR_vertex_attribute_divisor", "VK_VERSION_1_4"])
+        self.assertEqual(gatherExtensionPromotionTargets(vk, "VK_KHR_multiview"), ["VK_VERSION_1_1"])
+        self.assertEqual(gatherExtensionPromotionTargets(vk, "VK_NV_cooperative_vector"), ["VK_EXT_cooperative_vector"])
+        # Not promoted
+        self.assertEqual(gatherExtensionPromotionTargets(vk, "VK_EXT_debug_report"), [])
+        self.assertEqual(gatherExtensionPromotionTargets(vk, "VK_AMD_shader_early_and_late_fragment_tests"), [])
+
+    def testGetExtensionAliasType(self):
+        vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
+
+        # PURE: all the structures and commands are aliases of the promotion target ones
+        self.assertEqual(getExtensionAliasType(vk, "VK_NV_compute_shader_derivatives"), ExtensionAliasType.PURE)
+        self.assertEqual(getExtensionAliasType(vk, "VK_KHR_multiview"), ExtensionAliasType.PURE)
+        self.assertEqual(getExtensionAliasType(vk, "VK_KHR_dynamic_rendering"), ExtensionAliasType.PURE)
+        # PURE: promoted to an extension promoted to core
+        self.assertEqual(getExtensionAliasType(vk, "VK_EXT_line_rasterization"), ExtensionAliasType.PURE)
+        # PURE: no structure nor command to alias
+        self.assertEqual(getExtensionAliasType(vk, "VK_KHR_spirv_1_4"), ExtensionAliasType.PURE)
+
+        # PARTIAL: VkPhysicalDeviceCooperativeVectorFeaturesEXT has a member VkPhysicalDeviceCooperativeVectorFeaturesNV doesn't have
+        self.assertEqual(getExtensionAliasType(vk, "VK_NV_cooperative_vector"), ExtensionAliasType.PARTIAL)
+        # PARTIAL: VkPhysicalDeviceVertexAttributeDivisorPropertiesKHR has a member VkPhysicalDeviceVertexAttributeDivisorPropertiesEXT doesn't have
+        self.assertEqual(getExtensionAliasType(vk, "VK_EXT_vertex_attribute_divisor"), ExtensionAliasType.PARTIAL)
+        self.assertEqual(getExtensionAliasType(vk, "VK_EXT_device_fault"), ExtensionAliasType.PARTIAL)
+        # PARTIAL: the VK_KHR_surface interactions weren't promoted to Vulkan 1.1
+        self.assertEqual(getExtensionAliasType(vk, "VK_KHR_device_group"), ExtensionAliasType.PARTIAL)
+
+        # NONE: the structures were promoted differently
+        self.assertEqual(getExtensionAliasType(vk, "VK_NV_ray_tracing_invocation_reorder"), ExtensionAliasType.NONE)
+        # NONE: promoted to Vulkan 1.3 without its feature structure
+        self.assertEqual(getExtensionAliasType(vk, "VK_EXT_4444_formats"), ExtensionAliasType.NONE)
+
+        # Not promoted, even when other structures differ only by their vendor tag
+        self.assertIsNone(getExtensionAliasType(vk, "VK_EXT_cooperative_vector"))
+        self.assertIsNone(getExtensionAliasType(vk, "VK_AMD_shader_early_and_late_fragment_tests"))
+        self.assertIsNone(getExtensionAliasType(vk, "VK_ARM_shader_core_properties"))
+        # Unknown extension
+        self.assertIsNone(getExtensionAliasType(vk, "VK_UNKNOWN_extension"))
+
+    def testGatherStructsPromotedDifferently(self):
+        vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
+
+        # PARTIAL: only the structures the promotion target redefines, not the aliased ones
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_NV_cooperative_vector"), {
+            "VkPhysicalDeviceCooperativeVectorFeaturesNV": "VkPhysicalDeviceCooperativeVectorFeaturesEXT"})
+        # PARTIAL: promoted to an extension promoted to core, the core structure is the promotion target structure
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_EXT_vertex_attribute_divisor"), {
+            "VkPhysicalDeviceVertexAttributeDivisorPropertiesEXT": "VkPhysicalDeviceVertexAttributeDivisorProperties"})
+        # NONE: every structure redefined
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_NV_ray_tracing_invocation_reorder"), {
+            "VkPhysicalDeviceRayTracingInvocationReorderPropertiesNV": "VkPhysicalDeviceRayTracingInvocationReorderPropertiesEXT",
+            "VkPhysicalDeviceRayTracingInvocationReorderFeaturesNV": "VkPhysicalDeviceRayTracingInvocationReorderFeaturesEXT"})
+        # NONE: the promotion target doesn't redefine the structure, Vulkan 1.3 has no VkPhysicalDevice4444FormatsFeatures
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_EXT_4444_formats"), {})
+        # PARTIAL: the structures of the interactions that weren't promoted have no promotion target structure
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_KHR_device_group"), {})
+
+        # PURE: aliases only
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_NV_compute_shader_derivatives"), {})
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_KHR_multiview"), {})
+        # Not promoted
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_EXT_cooperative_vector"), {})
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_AMD_shader_early_and_late_fragment_tests"), {})
+        self.assertEqual(gatherStructsPromotedDifferently(vk, "VK_UNKNOWN_extension"), {})
+
+        # Every gathered structure differs from its promotion target structure only by its vendor tag
+        for extension in vk.extensions:
+            for struct, target in gatherStructsPromotedDifferently(vk, extension).items():
+                self.assertEqual(getStructNameWithoutVendorTag(vk, struct), getStructNameWithoutVendorTag(vk, target))
+                self.assertFalse(are_structs_promoted_identically(vk, struct, target))
+
+    def testGetStructVendorTag(self):
+        vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
+
+        self.assertEqual(getStructVendorTag(vk, "VkPhysicalDeviceFeatures"), "")
+        self.assertEqual(getStructVendorTag(vk, "VkPhysicalDeviceMeshShaderFeaturesNV"), "NV")
+        self.assertEqual(getStructVendorTag(vk, "VkPhysicalDeviceMeshShaderFeaturesEXT"), "EXT")
+        self.assertEqual(getStructVendorTag(vk, "VkPhysicalDeviceFragmentShaderBarycentricFeaturesKHR"), "KHR")
+        # The longest tag is matched, AMDX rather than AMD
+        self.assertEqual(getStructVendorTag(vk, "VkPhysicalDeviceShaderEnqueueFeaturesAMDX"), "AMDX")
+        # Trailing capitals that aren't the vendor tag are kept
+        self.assertEqual(getStructVendorTag(vk, "VkGeometryAABBNV"), "NV")
+
+    def testGetStructNameWithoutVendorTag(self):
+        vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
+
+        self.assertEqual(getStructNameWithoutVendorTag(vk, "VkPhysicalDeviceFeatures"), "VkPhysicalDeviceFeatures")
+        self.assertEqual(getStructNameWithoutVendorTag(vk, "VkPhysicalDeviceCooperativeVectorFeaturesNV"), "VkPhysicalDeviceCooperativeVectorFeatures")
+        self.assertEqual(getStructNameWithoutVendorTag(vk, "VkPhysicalDeviceShaderEnqueueFeaturesAMDX"), "VkPhysicalDeviceShaderEnqueueFeatures")
+        self.assertEqual(getStructNameWithoutVendorTag(vk, "VkGeometryAABBNV"), "VkGeometryAABB")
+
+    def testAreStructsPromotedIdentically(self):
+        vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
+
+        # VK_NV_compute_shader_derivatives promoted identically to VK_KHR_compute_shader_derivatives: aliases
+        self.assertTrue(are_structs_promoted_identically(vk, "VkPhysicalDeviceComputeShaderDerivativesFeaturesNV", "VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR"))
+        self.assertTrue(are_structs_promoted_identically(vk, "VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR", "VkPhysicalDeviceComputeShaderDerivativesFeaturesNV"))
+        # Promoted to core, the core structure and its extension alias are the same structure
+        self.assertTrue(are_structs_promoted_identically(vk, "VkPhysicalDeviceMultiviewFeaturesKHR", "VkPhysicalDeviceMultiviewFeatures"))
+        # Two aliases of the same structure
+        self.assertTrue(are_structs_promoted_identically(vk, "VkPhysicalDeviceBufferAddressFeaturesEXT", "VkPhysicalDeviceBufferDeviceAddressFeaturesEXT"))
+
+        # Promoted differently: separate structures
+        self.assertFalse(are_structs_promoted_identically(vk, "VkPhysicalDeviceCooperativeVectorFeaturesNV", "VkPhysicalDeviceCooperativeVectorFeaturesEXT"))
+        self.assertFalse(are_structs_promoted_identically(vk, "VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD", "VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesEXT"))
+        self.assertFalse(are_structs_promoted_identically(vk, "VkPhysicalDeviceMeshShaderFeaturesNV", "VkPhysicalDeviceMeshShaderFeaturesEXT"))
+        self.assertFalse(are_structs_promoted_identically(vk, "VkPhysicalDeviceBufferDeviceAddressFeaturesEXT", "VkPhysicalDeviceBufferDeviceAddressFeatures"))
+
+        # Unknown structures
+        self.assertFalse(are_structs_promoted_identically(vk, "VkUnknownStructNV", "VkUnknownStructNV"))
+
+    def testGatherStructsDifferingByVendorTag(self):
+        vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
+
+        structs = gatherStructsDifferingByVendorTag(vk)
+
+        # Promoted differently, keyed by the structures that aren't aliases, in VulkanObject order
+        self.assertEqual(list(structs["VkPhysicalDeviceCooperativeVectorFeatures"].keys()), ["VkPhysicalDeviceCooperativeVectorFeaturesNV", "VkPhysicalDeviceCooperativeVectorFeaturesEXT"])
+        self.assertEqual(list(structs["VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeatures"].keys()), ["VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesAMD", "VkPhysicalDeviceShaderEarlyAndLateFragmentTestsFeaturesEXT"])
+        self.assertIn("VkPhysicalDeviceMeshShaderPropertiesNV", structs["VkPhysicalDeviceMeshShaderProperties"])
+        self.assertIn("VkPhysicalDeviceMeshShaderPropertiesEXT", structs["VkPhysicalDeviceMeshShaderProperties"])
+        self.assertIn("VkPhysicalDeviceShaderCorePropertiesAMD", structs["VkPhysicalDeviceShaderCoreProperties"])
+        self.assertIn("VkPhysicalDeviceShaderCorePropertiesARM", structs["VkPhysicalDeviceShaderCoreProperties"])
+
+        # Each structure lists only its names with that name without vendor tag: the core structure and its KHR alias,
+        # not the VkPhysicalDeviceBufferAddressFeaturesEXT alias of the EXT structure
+        self.assertEqual(structs["VkPhysicalDeviceBufferDeviceAddressFeatures"], {
+            "VkPhysicalDeviceBufferDeviceAddressFeatures": ["VkPhysicalDeviceBufferDeviceAddressFeatures", "VkPhysicalDeviceBufferDeviceAddressFeaturesKHR"],
+            "VkPhysicalDeviceBufferDeviceAddressFeaturesEXT": ["VkPhysicalDeviceBufferDeviceAddressFeaturesEXT"],
+        })
+
+        # Promoted identically: aliases aren't gathered
+        self.assertNotIn("VkPhysicalDeviceComputeShaderDerivativesFeatures", structs)
+        self.assertNotIn("VkPhysicalDeviceMultiviewFeatures", structs)
+        # A single structure isn't gathered
+        self.assertNotIn("VkPhysicalDeviceFeatures", structs)
+        # Every gathered name differs only by vendor tag and isn't an alias of the other structures
+        for base_name, names_by_struct in structs.items():
+            self.assertGreater(len(names_by_struct), 1)
+            structs_names = list(names_by_struct.keys())
+            for i, struct1 in enumerate(structs_names):
+                for name in names_by_struct[struct1]:
+                    self.assertEqual(getStructNameWithoutVendorTag(vk, name), base_name)
+                for struct2 in structs_names[i + 1:]:
+                    self.assertFalse(are_structs_promoted_identically(vk, struct1, struct2))
 
     def testGetStructDefiningExtensions(self):
         vk: VulkanObject = initVulkanObject('vulkan', self.registry_path)
