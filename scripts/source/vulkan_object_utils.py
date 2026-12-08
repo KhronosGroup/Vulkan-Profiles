@@ -29,6 +29,7 @@ import sys
 from xml.etree import ElementTree
 from typing import Any
 from dataclasses import dataclass
+from enum import Enum
 
 from vulkan_object import (
     VulkanObject, CapabilityAlias, StructCapabilityAlias, ExtensionCapabilityAlias,
@@ -340,6 +341,104 @@ def getExtensionPromotedTo(vk: VulkanObject, ext_name: str) -> list[str]:
         elif promoted is not None and hasattr(promoted, 'name'):
             return [str(promoted.name)]
     return []
+
+
+def gatherExtensionPromotionTargets(vk: VulkanObject, ext_name: str) -> list[str]:
+    """Retrieves the extensions and versions ext_name was promoted to, following the promotion chain,
+    e.g. VK_KHR_vertex_attribute_divisor and VK_VERSION_1_4 for VK_EXT_vertex_attribute_divisor."""
+    targets: list[str] = []
+    pending = getExtensionPromotedTo(vk, ext_name)
+    while pending:
+        target = pending.pop(0)
+        if target in targets:
+            continue
+        targets.append(target)
+        pending.extend(getExtensionPromotedTo(vk, target))
+    return targets
+
+
+class ExtensionAliasType(Enum):
+    """How the structures and commands of a promoted extension alias those of the extensions and versions it was promoted to."""
+    PURE = 'pure'        # All aliased, e.g. VK_NV_compute_shader_derivatives promoted to VK_KHR_compute_shader_derivatives
+    PARTIAL = 'partial'  # Some aliased, e.g. VkPhysicalDeviceCooperativeVectorFeaturesNV isn't an alias of VkPhysicalDeviceCooperativeVectorFeaturesEXT
+    NONE = 'none'        # None aliased, e.g. VK_EXT_4444_formats promoted to Vulkan 1.3 without VkPhysicalDevice4444FormatsFeaturesEXT
+
+
+def _isDefinedByPromotionTargets(vk: VulkanObject, targets: list[str], extensions: list[str], version) -> bool:
+    """Returns True if a structure or command, defined by extensions and version, is defined by one of the promotion targets."""
+    if any(target in extensions for target in targets if target in vk.extensions):
+        return True
+    if version is None:
+        return False
+    defined_version = VK_VERSION.from_string(version.name)
+    for target in targets:
+        if target in vk.extensions:
+            continue
+        target_version = VK_VERSION.from_string(target)
+        if target_version != VK_VERSION.NONE and defined_version <= target_version:
+            return True
+    return False
+
+
+def getExtensionAliasType(vk: VulkanObject, ext_name: str) -> ExtensionAliasType | None:
+    """Returns how the structures and commands of ext_name alias those of the extensions and versions it was promoted to,
+    None when ext_name isn't a promoted extension.
+
+    A structure or command is aliased when vk.xml declares it as an alias of one defined by a promotion target, which also aliases
+    the structure type identifiers. A promoted extension without structure nor command, e.g. VK_KHR_spirv_1_4, is PURE.
+    Structures and commands from the extension interactions that weren't promoted, e.g. VkDeviceGroupPresentCapabilitiesKHR of
+    VK_KHR_device_group, aren't aliased.
+    """
+    if ext_name not in vk.extensions:
+        return None
+    targets = gatherExtensionPromotionTargets(vk, ext_name)
+    if not targets:
+        return None
+
+    extension = vk.extensions[ext_name]
+    # The extension structures are the structures that aren't aliases: the promotion target structure for an aliased one
+    aliased = [_isDefinedByPromotionTargets(vk, targets, struct.extensions, struct.version) for struct in extension.structs]
+    for command in extension.commands:
+        aliased_command = vk.commands.get(command.alias) if command.alias is not None else None
+        aliased.append(aliased_command is not None and _isDefinedByPromotionTargets(vk, targets, aliased_command.extensions, aliased_command.version))
+
+    if all(aliased):
+        return ExtensionAliasType.PURE
+    if any(aliased):
+        return ExtensionAliasType.PARTIAL
+    return ExtensionAliasType.NONE
+
+
+def gatherStructsPromotedDifferently(vk: VulkanObject, ext_name: str) -> dict[str, str]:
+    """Gathers the structures of a PARTIAL or NONE promoted extension that a promotion target redefines instead of aliasing them.
+
+    Returns the promotion target structure by structure of ext_name, both the names that aren't aliases, e.g.
+    VkPhysicalDeviceCooperativeVectorFeaturesEXT for VkPhysicalDeviceCooperativeVectorFeaturesNV. The promotion target structure
+    is the one with the same name without vendor tag, its aliases included. The structures of ext_name that the promotion targets
+    don't redefine, e.g. VkPhysicalDevice4444FormatsFeaturesEXT, aren't gathered.
+    """
+    if getExtensionAliasType(vk, ext_name) not in (ExtensionAliasType.PARTIAL, ExtensionAliasType.NONE):
+        return {}
+    targets = gatherExtensionPromotionTargets(vk, ext_name)
+
+    # The promotion target structures by their names without vendor tag, aliases included
+    target_structs: dict[str, str] = {}
+    for struct in vk.structs.values():
+        if _isDefinedByPromotionTargets(vk, targets, struct.extensions, struct.version):
+            for name in [struct.name] + struct.aliases:
+                target_structs.setdefault(getStructNameWithoutVendorTag(vk, name), struct.name)
+
+    promoted: dict[str, str] = {}
+    for struct in vk.extensions[ext_name].structs:
+        if _isDefinedByPromotionTargets(vk, targets, struct.extensions, struct.version):
+            continue
+        for name in [struct.name] + struct.aliases:
+            target = target_structs.get(getStructNameWithoutVendorTag(vk, name))
+            if target is not None and target != struct.name:
+                promoted[struct.name] = target
+                break
+    return promoted
+
 
 def getStructDefiningExtensions(vk: VulkanObject, struct_name: str) -> list[str]:
     """Retrieves extension names defining a structure from vk.xml / vulkan_object."""
@@ -773,6 +872,48 @@ def get_struct_vendor_priority(vk: VulkanObject, struct_name: str) -> int:
     if struct_name.endswith("EXT"):
         return 2
     return 3
+
+
+def getStructVendorTag(vk: VulkanObject, struct_name: str) -> str:
+    """Returns the vendor tag struct_name ends with (e.g. KHR, EXT, NV, AMDX), or '' for a core structure name."""
+    return next((tag for tag in sorted(vk.vendorTags, key = len, reverse = True) if struct_name.endswith(tag)), '')
+
+
+def getStructNameWithoutVendorTag(vk: VulkanObject, struct_name: str) -> str:
+    """Returns struct_name without its vendor tag, e.g. VkPhysicalDeviceCooperativeVectorFeatures for VkPhysicalDeviceCooperativeVectorFeaturesNV."""
+    tag = getStructVendorTag(vk, struct_name)
+    return struct_name[:-len(tag)] if tag else struct_name
+
+
+def are_structs_promoted_identically(vk: VulkanObject, struct1: str, struct2: str) -> bool:
+    """Returns True if struct1 and struct2 are names of the same structure, one being an alias of the other.
+
+    An extension promoted identically, e.g. VK_NV_compute_shader_derivatives to VK_KHR_compute_shader_derivatives, makes its
+    structures aliases of the promoted ones. An extension promoted differently, e.g. VK_NV_cooperative_vector to
+    VK_EXT_cooperative_vector, defines new structures, e.g. VkPhysicalDeviceCooperativeVectorFeaturesEXT has a member
+    VkPhysicalDeviceCooperativeVectorFeaturesNV doesn't have.
+    """
+    struct1_obj = getStructByName(vk.structs, struct1)
+    struct2_obj = getStructByName(vk.structs, struct2)
+    return struct1_obj is not None and struct1_obj is struct2_obj
+
+
+def gatherStructsDifferingByVendorTag(vk: VulkanObject) -> dict[str, dict[str, list[str]]]:
+    """Gathers the structures whose names, aliases included, differ only by their vendor tag but which aren't aliases of each other.
+
+    These are typically structures of extensions promoted differently, see are_structs_promoted_identically(), e.g.
+    VkPhysicalDeviceCooperativeVectorFeaturesNV and VkPhysicalDeviceCooperativeVectorFeaturesEXT, while
+    VkPhysicalDeviceComputeShaderDerivativesFeaturesNV, an alias of VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR, isn't gathered.
+
+    Returns, by structure name without vendor tag, the names with that name without vendor tag of each structure, keyed by the
+    name of the structure that isn't an alias. The structures are in VulkanObject order.
+    """
+    names_by_base_name: dict[str, dict[str, list[str]]] = {}
+    for struct in vk.structs.values():
+        for name in [struct.name] + struct.aliases:
+            base_name = getStructNameWithoutVendorTag(vk, name)
+            names_by_base_name.setdefault(base_name, {}).setdefault(struct.name, []).append(name)
+    return { base_name: names_by_struct for base_name, names_by_struct in names_by_base_name.items() if len(names_by_struct) > 1 }
 
 
 def should_remove_struct_a_in_favor_of_b(vk: VulkanObject, version: VK_VERSION, struct_a: str, struct_b: str) -> bool:
