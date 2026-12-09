@@ -11,6 +11,19 @@
 
 # Release Notes
 
+## [Vulkan Profiles Tools 1.4.XXX](https://github.com/KhronosGroup/Vulkan-Profiles/tree/main) - February 2027
+
+### Deprecation:
+- Remove the `gen_profiles_file.py` and `gen_profiles_solution.py` Python scripts, deprecated in the September 2026 1.4.363 release, and their installation in the Vulkan SDK registry directory
+  - `vkprofiles combine` replaces `gen_profiles_file.py`
+  - `vkprofiles doc`, `vkprofiles library`, `vkprofiles schema` and `vkprofiles validate` replace `gen_profiles_solution.py`
+- Remove the `gen_profiles_layer.py` and `gen_profiles_tests.py` Python scripts, only used by the legacy code path
+- Remove the `--legacy` option of the `vkprofiles library`, `vkprofiles doc`, `vkprofiles layer` and `vkprofiles tests` commands: the outputs are always generated with VulkanObject
+- Remove the Vulkan Profiles API library `VP_USE_OBJECT` define, deprecated in the September 2026 1.4.363 release
+  - The `VpFunctions` object is now always required as the first parameter of every Vulkan Profiles API library function
+  - Remove the `VkInstance` parameter of `vpGetPhysicalDeviceProfileSupport` and `vpGetPhysicalDeviceProfileVariantsSupport`
+  - Instance-level video functions are loaded by `vpInitializeInstanceFunctions` or `vpCreateInstance`, or set with `VpFunctionsCreateInfo`
+
 ## [Vulkan Profiles Tools 1.4.370](https://github.com/KhronosGroup/Vulkan-Profiles/tree/sdk-1.4.370.0) - December 2026
 
 ### Features:
@@ -89,10 +102,6 @@
 - The profile `optionals` list is deprecated in the profiles schema 0.8.3, replaced by the capability blocks with a `depends` condition
 - `VK_KHR_portability_subset` support is deprecated
   - Remove the Profiles layer `VK_KHR_portability_subset` emulation, its `emulate_portability` and portability settings, and the *Emulate a Vulkan Portability Profile* preset
-- Remove the Vulkan Profiles API library `VP_USE_OBJECT` define, deprecated in the September 2026 1.4.363 release
-  - The `VpFunctions` object is now always required as the first parameter of every Vulkan Profiles API library function
-  - Remove the `VkInstance` parameter of `vpGetPhysicalDeviceProfileSupport` and `vpGetPhysicalDeviceProfileVariantsSupport`
-  - Instance-level video functions are loaded by `vpInitializeInstanceFunctions` or `vpCreateInstance`, or set with `VpFunctionsCreateInfo`
 
 ## [Vulkan Profiles Tools 1.4.363](https://github.com/KhronosGroup/Vulkan-Profiles/tree/sdk-1.4.363.0) - September 2026
 
