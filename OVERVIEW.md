@@ -16,6 +16,8 @@ Conceptually, *Vulkan Profiles* can be understood as the explicit expression and
 
 *The Vulkan Profiles Tools* delivered in the ***[Vulkan SDK](https://www.lunarg.com/vulkan-sdk/)***.
 
+* **[Vulkan Profiles Tools Whitepaper](./doc/Vulkan-Profiles-Tools-Whitepaper.pdf)**: Detailed whitepaper about the Vulkan Profiles Tools.
+
 ## Vulkan Profiles Tools Components
 
 The *Vulkan Profiles Tools* includes the following components:
@@ -41,8 +43,6 @@ The *Vulkan Profiles Tools* includes the following components:
 
 * ***[The Vulkan Profiles Comparison Table](https://vulkan.lunarg.com/doc/sdk/latest/windows/profiles_definitions.html)***
 * Human-readable formats, HTML and markdown of *Vulkan Profiles* in a table to enable comparison.
-
-* **[Vulkan Profiles Tools Whitepaper](./doc/Vulkan-Profiles-Tools-Whitepaper.pdf)**: Detailed whitepaper about the Vulkan Profiles Tools.
 
 ## Vulkan Profiles Files
 
