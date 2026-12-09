@@ -1276,10 +1276,9 @@ A usage of the Vulkan Profiles API library is for Vulkan application developers 
 
 In order to do so, first the Vulkan application has to create a `VpFunctions` object, which stores the Vulkan functions used by the Vulkan Profiles API library. The `VpFunctions` object is passed to every function of the library.
 
-The `VpFunctions` API is stable and is enabled by the `VP_USE_OBJECT` `#define`. Using the library without `VP_USE_OBJECT`, with the legacy API that has no `VpFunctions` object, is deprecated since Vulkan SDK 1.4.363, and the legacy API will be removed in the February 2027 Vulkan SDK.
+The `VpFunctions` object is the first parameter of every function of the library. The `VP_USE_OBJECT` `#define` and the legacy API without a `VpFunctions` object, deprecated in Vulkan SDK 1.4.363, are removed in the February 2027 Vulkan SDK.
 
 ```cpp
-#define VP_USE_OBJECT 1 // Required: using the library without VP_USE_OBJECT is deprecated since Vulkan SDK 1.4.363
 #include <vulkan/vulkan_profiles.hpp> // Or the path for the Vulkan application
 ...
 
@@ -1364,7 +1363,7 @@ The above code example will create a Vulkan instance with the API version and in
 
 Make sure to set the `apiVersion` in the `VkApplicationInfo` structure at least to the minimum API version required by the profile, as seen above, to ensure the correct Vulkan API version is used.
 
-`vpCreateInstance` also loads into the `VpFunctions` object the instance-level Vulkan functions, such as `vkCreateDevice` and `vkGetPhysicalDeviceFeatures2`, that the library needs for device-level queries and device creation. If the application creates the Vulkan instance with `vkCreateInstance` instead, it loads these functions with `vpInitializeInstanceFunctions`:
+`vpCreateInstance` also loads into the `VpFunctions` object the instance-level Vulkan functions, such as `vkCreateDevice`, `vkGetPhysicalDeviceFeatures2` and the video functions, that the library needs for device-level queries and device creation. If the application creates the Vulkan instance with `vkCreateInstance` instead, it loads these functions with `vpInitializeInstanceFunctions`:
 
 ```cpp
 result = vpInitializeInstanceFunctions(functions, instance, 0);
@@ -1378,7 +1377,7 @@ Once a Vulkan instance is created, the application can check whether individual 
 
 ```cpp
 result = vpGetPhysicalDeviceProfileSupport(
-    functions, instance, physicalDevice, &profile, &supported);
+    functions, physicalDevice, &profile, &supported);
 
 if (result != VK_SUCCESS) {
     // something went wrong
@@ -1451,7 +1450,7 @@ The Vulkan Profiles repository documents each Vulkan Profiles Tools component in
 
 | Revision Date | SDK Release   | Comments |
 |---------------|---------------|----------|
-| November 2026 | —             | - Add the `vkprofiles` command-line tool, introduced in SDK 1.4.363.<br>- Replace the deprecated `gen_profiles_file.py` and `gen_profiles_solution.py` Python scripts by the `vkprofiles` commands in all examples.<br>- Add a section on comparing engine profiles with platform profiles using `vkprofiles combine --mode difference`, which implements the future improvement to list the capabilities of an engine profile not supported by a platform profile.<br>- Add a section on identifying the minimum Vulkan API version of a profile using `vkprofiles min-api-version`.<br>- Improve platform profiles development approach and assistance with `vkprofiles validate --analyse`. |
+| November 2026 | —             | - Add the `vkprofiles` command-line tool, introduced in SDK 1.4.363.<br>- Replace the deprecated `gen_profiles_file.py` and `gen_profiles_solution.py` Python scripts by the `vkprofiles` commands in all examples.<br>- Add a section on comparing engine profiles with platform profiles using `vkprofiles combine --mode difference`, which implements the future improvement to list the capabilities of an engine profile not supported by a platform profile.<br>- Add a section on identifying the minimum Vulkan API version of a profile using `vkprofiles min-api-version`.<br>- Improve platform profiles development approach and assistance with `vkprofiles validate --analyse`.<br>- Update the Vulkan Profiles API library examples to the removal of `VP_USE_OBJECT` and of the `VkInstance` parameter of `vpGetPhysicalDeviceProfileSupport`. |
 | April 2024    | SDK 1.3.280.0 | - Introduce Capabilities object and externally loaded Vulkan functions.<br>- Add Vulkan profiles combination script.<br>- Various bug fixes. |
 | January 2024  | SDK 1.3.275.0 | - Add a section for user examples of Vulkan Profiles.<br>- Add information about the profiles merge script.<br>- Update Vulkan Profiles API Library section, API changes.<br>- Update Vulkan Layer: `VK_KHR_portability_subset` settings.<br>- Update future improvements section. |
 | January 2022  | SDK 1.3.204.0 | - Initial release. |
