@@ -1500,7 +1500,7 @@ TEST_F(TestsMechanismVideoProfiles, VideoImageFormatProperties) {
     profile_list.profileCount = static_cast<uint32_t>(profiles.size());
     profile_list.pProfiles = profiles.data();
 
-    VkPhysicalDeviceImageFormatInfo2 fmt_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VIDEO_FORMAT_INFO_KHR, &profile_list};
+    VkPhysicalDeviceImageFormatInfo2 fmt_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &profile_list};
     fmt_info.format = VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
     fmt_info.type = VK_IMAGE_TYPE_2D;
     fmt_info.tiling = VK_IMAGE_TILING_LINEAR;
@@ -1509,8 +1509,10 @@ TEST_F(TestsMechanismVideoProfiles, VideoImageFormatProperties) {
 
     VkImageFormatProperties2KHR fmt_props{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
 
-    EXPECT_NE(vkGetPhysicalDeviceImageFormatProperties2(gpu, &fmt_info, &fmt_props),
-              VK_ERROR_VIDEO_PROFILE_FORMAT_NOT_SUPPORTED_KHR);
+    // The layer finds all the video profiles and a matching video format, so the result comes from the driver
+    const VkResult supported_result = vkGetPhysicalDeviceImageFormatProperties2(gpu, &fmt_info, &fmt_props);
+    EXPECT_NE(supported_result, VK_ERROR_VIDEO_PROFILE_FORMAT_NOT_SUPPORTED_KHR);
+    EXPECT_NE(supported_result, VK_ERROR_VIDEO_PROFILE_CODEC_NOT_SUPPORTED_KHR);
 
     fmt_info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
 
