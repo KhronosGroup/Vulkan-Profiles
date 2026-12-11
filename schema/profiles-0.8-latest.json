@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://schema.khronos.org/vulkan/profiles-0.8.3-370.json#",
-    "title": "Vulkan Profiles Schema for Vulkan 1.4.370",
+    "$id": "https://schema.khronos.org/vulkan/profiles-0.8.3-371.json#",
+    "title": "Vulkan Profiles Schema for Vulkan 1.4.371",
     "additionalProperties": true,
     "required": [
         "capabilities",
@@ -355,6 +355,15 @@
             "additionalProperties": false,
             "properties": {
                 "antiLag": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "VkPhysicalDeviceApplicationDriverStateFeaturesNV": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "applicationDriverState": {
                     "type": "boolean"
                 }
             }
@@ -3329,6 +3338,15 @@
                 }
             }
         },
+        "VkPhysicalDeviceVideoEncodeDownsampledPicturesFeaturesNV": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "videoEncodeDownsampledPictures": {
+                    "type": "boolean"
+                }
+            }
+        },
         "VkPhysicalDeviceVideoEncodeFeedback2FeaturesKHR": {
             "type": "object",
             "additionalProperties": false,
@@ -3352,6 +3370,15 @@
             "additionalProperties": false,
             "properties": {
                 "videoEncodeQuantizationMap": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "VkPhysicalDeviceVideoEncodeRateLimitedQuantizationMapFeaturesNV": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "videoEncodeRateLimitedQuantizationMap": {
                     "type": "boolean"
                 }
             }
@@ -4259,6 +4286,20 @@
                 }
             }
         },
+        "VkPhysicalDeviceApplicationDriverStatePropertiesNV": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "driverStateCompatUUID": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/uint8_t"
+                    },
+                    "uniqueItems": false,
+                    "maxItems": 16
+                }
+            }
+        },
         "VkPhysicalDeviceBlendOperationAdvancedPropertiesEXT": {
             "type": "object",
             "additionalProperties": false,
@@ -5004,6 +5045,7 @@
                 "VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS",
                 "VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS_KHR",
                 "VK_DRIVER_ID_JUICE_PROPRIETARY",
+                "VK_DRIVER_ID_MESA_DORAJI",
                 "VK_DRIVER_ID_MESA_DOZEN",
                 "VK_DRIVER_ID_MESA_GFXSTREAM",
                 "VK_DRIVER_ID_MESA_HONEYKRISP",
@@ -9078,6 +9120,86 @@
                 }
             }
         },
+        "VkVideoEncodeDownsampledPicturesCapabilityFlagBitsNV": {
+            "enum": [
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_PICTURES_CAPABILITY_DOWNSAMPLED_INPUT_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_PICTURES_CAPABILITY_DOWNSAMPLED_MARGIN_READ_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_PICTURES_CAPABILITY_ENCODE_INPUT_MARGIN_READ_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_PICTURES_CAPABILITY_IMPLEMENTATION_DOWNSAMPLING_BIT_NV"
+            ]
+        },
+        "VkVideoEncodeDownsampledPicturesCapabilityFlagsNV": {
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/VkVideoEncodeDownsampledPicturesCapabilityFlagBitsNV"
+            },
+            "uniqueItems": true
+        },
+        "VkVideoEncodeDownsampledPictureComponentFlagBitsNV": {
+            "enum": [
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_PICTURE_COMPONENT_CHROMA_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_PICTURE_COMPONENT_LUMA_BIT_NV"
+            ]
+        },
+        "VkVideoEncodeDownsampledPictureComponentFlagsNV": {
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/VkVideoEncodeDownsampledPictureComponentFlagBitsNV"
+            },
+            "uniqueItems": true
+        },
+        "VkVideoEncodeDownsampleFactorFlagBitsNV": {
+            "enum": [
+                "VK_VIDEO_ENCODE_DOWNSAMPLE_FACTOR_16X16_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLE_FACTOR_2X2_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLE_FACTOR_4X4_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLE_FACTOR_8X8_BIT_NV"
+            ]
+        },
+        "VkVideoEncodeDownsampleFactorFlagsNV": {
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/VkVideoEncodeDownsampleFactorFlagBitsNV"
+            },
+            "uniqueItems": true
+        },
+        "VkVideoEncodeDownsampledReferenceSourceFlagBitsNV": {
+            "enum": [
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_REFERENCE_SOURCE_IMPLEMENTATION_BIT_NV",
+                "VK_VIDEO_ENCODE_DOWNSAMPLED_REFERENCE_SOURCE_NONE_NV"
+            ]
+        },
+        "VkVideoEncodeDownsampledReferenceSourceFlagsNV": {
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/VkVideoEncodeDownsampledReferenceSourceFlagBitsNV"
+            },
+            "uniqueItems": true
+        },
+        "VkVideoEncodeDownsampledPicturesCapabilitiesNV": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "downsampledPictureGranularity": {
+                    "$ref": "#/definitions/VkExtent2D"
+                },
+                "flags": {
+                    "$ref": "#/definitions/VkVideoEncodeDownsampledPicturesCapabilityFlagsNV"
+                },
+                "minEncodeInputCodedExtent": {
+                    "$ref": "#/definitions/VkExtent2D"
+                },
+                "requiredComponents": {
+                    "$ref": "#/definitions/VkVideoEncodeDownsampledPictureComponentFlagsNV"
+                },
+                "supportedDownsampleFactors": {
+                    "$ref": "#/definitions/VkVideoEncodeDownsampleFactorFlagsNV"
+                },
+                "supportedReferenceSources": {
+                    "$ref": "#/definitions/VkVideoEncodeDownsampledReferenceSourceFlagsNV"
+                }
+            }
+        },
         "VkVideoEncodePerPartitionFeedbackFlagBitsKHR": {
             "enum": [
                 "VK_VIDEO_ENCODE_PER_PARTITION_FEEDBACK_BITSTREAM_BUFFER_OFFSET_BIT_KHR",
@@ -9407,6 +9529,28 @@
             "properties": {
                 "maxQuantizationMapExtent": {
                     "$ref": "#/definitions/VkExtent2D"
+                }
+            }
+        },
+        "VkVideoEncodeRateLimitedQuantizationMapFlagBitsNV": {
+            "enum": [
+                "VK_VIDEO_ENCODE_RATE_LIMITED_QUANTIZATION_MAP_LIMIT_NEGATIVE_DELTAS_BIT_NV",
+                "VK_VIDEO_ENCODE_RATE_LIMITED_QUANTIZATION_MAP_LIMIT_POSITIVE_DELTAS_BIT_NV"
+            ]
+        },
+        "VkVideoEncodeRateLimitedQuantizationMapFlagsNV": {
+            "type": "array",
+            "items": {
+                "$ref": "#/definitions/VkVideoEncodeRateLimitedQuantizationMapFlagBitsNV"
+            },
+            "uniqueItems": true
+        },
+        "VkVideoEncodeRateLimitedQuantizationMapCapabilitiesNV": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "rateLimitedDeltaFlags": {
+                    "$ref": "#/definitions/VkVideoEncodeRateLimitedQuantizationMapFlagsNV"
                 }
             }
         },
@@ -11220,6 +11364,9 @@
                             "VK_NV_acquire_winrt_display": {
                                 "type": "integer"
                             },
+                            "VK_NV_application_driver_state": {
+                                "type": "integer"
+                            },
                             "VK_NV_clip_space_w_scaling": {
                                 "type": "integer"
                             },
@@ -11409,6 +11556,12 @@
                             "VK_NV_shading_rate_image": {
                                 "type": "integer"
                             },
+                            "VK_NV_video_encode_downsampled_pictures": {
+                                "type": "integer"
+                            },
+                            "VK_NV_video_encode_rate_limited_quantization_map": {
+                                "type": "integer"
+                            },
                             "VK_NV_viewport_array2": {
                                 "type": "integer"
                             },
@@ -11571,6 +11724,9 @@
                             },
                             "VkPhysicalDeviceAntiLagFeaturesAMD": {
                                 "$ref": "#/definitions/VkPhysicalDeviceAntiLagFeaturesAMD"
+                            },
+                            "VkPhysicalDeviceApplicationDriverStateFeaturesNV": {
+                                "$ref": "#/definitions/VkPhysicalDeviceApplicationDriverStateFeaturesNV"
                             },
                             "VkPhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT": {
                                 "$ref": "#/definitions/VkPhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT"
@@ -12526,6 +12682,9 @@
                             "VkPhysicalDeviceVideoEncodeAV1FeaturesKHR": {
                                 "$ref": "#/definitions/VkPhysicalDeviceVideoEncodeAV1FeaturesKHR"
                             },
+                            "VkPhysicalDeviceVideoEncodeDownsampledPicturesFeaturesNV": {
+                                "$ref": "#/definitions/VkPhysicalDeviceVideoEncodeDownsampledPicturesFeaturesNV"
+                            },
                             "VkPhysicalDeviceVideoEncodeFeedback2FeaturesKHR": {
                                 "$ref": "#/definitions/VkPhysicalDeviceVideoEncodeFeedback2FeaturesKHR"
                             },
@@ -12534,6 +12693,9 @@
                             },
                             "VkPhysicalDeviceVideoEncodeQuantizationMapFeaturesKHR": {
                                 "$ref": "#/definitions/VkPhysicalDeviceVideoEncodeQuantizationMapFeaturesKHR"
+                            },
+                            "VkPhysicalDeviceVideoEncodeRateLimitedQuantizationMapFeaturesNV": {
+                                "$ref": "#/definitions/VkPhysicalDeviceVideoEncodeRateLimitedQuantizationMapFeaturesNV"
                             },
                             "VkPhysicalDeviceVideoEncodeRgbConversionFeaturesVALVE": {
                                 "$ref": "#/definitions/VkPhysicalDeviceVideoEncodeRgbConversionFeaturesVALVE"
@@ -12604,6 +12766,9 @@
                             },
                             "VkPhysicalDeviceAccelerationStructurePropertiesKHR": {
                                 "$ref": "#/definitions/VkPhysicalDeviceAccelerationStructurePropertiesKHR"
+                            },
+                            "VkPhysicalDeviceApplicationDriverStatePropertiesNV": {
+                                "$ref": "#/definitions/VkPhysicalDeviceApplicationDriverStatePropertiesNV"
                             },
                             "VkPhysicalDeviceBlendOperationAdvancedPropertiesEXT": {
                                 "$ref": "#/definitions/VkPhysicalDeviceBlendOperationAdvancedPropertiesEXT"
@@ -14258,6 +14423,9 @@
                                         "VkVideoEncodeCapabilitiesKHR": {
                                             "$ref": "#/definitions/VkVideoEncodeCapabilitiesKHR"
                                         },
+                                        "VkVideoEncodeDownsampledPicturesCapabilitiesNV": {
+                                            "$ref": "#/definitions/VkVideoEncodeDownsampledPicturesCapabilitiesNV"
+                                        },
                                         "VkVideoEncodeFeedback2CapabilitiesKHR": {
                                             "$ref": "#/definitions/VkVideoEncodeFeedback2CapabilitiesKHR"
                                         },
@@ -14278,6 +14446,9 @@
                                         },
                                         "VkVideoEncodeQuantizationMapCapabilitiesKHR": {
                                             "$ref": "#/definitions/VkVideoEncodeQuantizationMapCapabilitiesKHR"
+                                        },
+                                        "VkVideoEncodeRateLimitedQuantizationMapCapabilitiesNV": {
+                                            "$ref": "#/definitions/VkVideoEncodeRateLimitedQuantizationMapCapabilitiesNV"
                                         },
                                         "VkVideoEncodeRgbConversionCapabilitiesVALVE": {
                                             "$ref": "#/definitions/VkVideoEncodeRgbConversionCapabilitiesVALVE"
