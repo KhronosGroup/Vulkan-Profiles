@@ -1373,6 +1373,10 @@ DEFAULT_EXTENSION_PROPERTY_REQUIREMENTS: dict[str, list[PropertyRequirement]] = 
         # Implementation-dependent
         PropertyRequirement('VkPhysicalDeviceMultiviewPerViewAttributesPropertiesNVX', 'perViewPositionAllComponents', None, None),
     ],
+    'VK_NV_application_driver_state': [
+        # Implementation-dependent
+        PropertyRequirement('VkPhysicalDeviceApplicationDriverStatePropertiesNV', 'driverStateCompatUUID', None, 'VkPhysicalDeviceApplicationDriverStateFeaturesNV::applicationDriverState'),
+    ],
     'VK_NV_cluster_acceleration_structure': [
         PropertyRequirement('VkPhysicalDeviceClusterAccelerationStructurePropertiesNV', 'maxVerticesPerCluster', '256', 'VkPhysicalDeviceClusterAccelerationStructureFeaturesNV::clusterAccelerationStructure'),
         PropertyRequirement('VkPhysicalDeviceClusterAccelerationStructurePropertiesNV', 'maxTrianglesPerCluster', '256', 'VkPhysicalDeviceClusterAccelerationStructureFeaturesNV::clusterAccelerationStructure'),
