@@ -1519,3 +1519,85 @@ TEST_F(TestsMechanismVideoProfiles, VideoImageFormatProperties) {
     EXPECT_EQ(vkGetPhysicalDeviceImageFormatProperties2(gpu, &fmt_info, &fmt_props),
               VK_ERROR_VIDEO_PROFILE_FORMAT_NOT_SUPPORTED_KHR);
 }
+
+// DIAGNOSTIC ONLY: prints the per-profile results of the VideoImageFormatProperties queries. Not meant to be merged.
+TEST_F(TestsMechanismVideoProfiles, DiagnosticVideoImageFormatProperties) {
+    VkPhysicalDeviceProperties gpu_props{};
+    vkGetPhysicalDeviceProperties(gpu, &gpu_props);
+    printf("DIAG: gpu = %s, apiVersion = %u.%u.%u\n", gpu_props.deviceName, VK_API_VERSION_MAJOR(gpu_props.apiVersion),
+           VK_API_VERSION_MINOR(gpu_props.apiVersion), VK_API_VERSION_PATCH(gpu_props.apiVersion));
+
+    const auto pfnGetPhysicalDeviceImageFormatProperties2KHR = reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties2KHR>(
+        vkGetInstanceProcAddr(inst_builder.getInstance(profiles_test::MODE_PROFILE), "vkGetPhysicalDeviceImageFormatProperties2KHR"));
+    printf("DIAG: vkGetPhysicalDeviceImageFormatProperties2KHR = %s\n",
+           pfnGetPhysicalDeviceImageFormatProperties2KHR != nullptr ? "found" : "null");
+
+    struct NamedProfile {
+        const char* name;
+        const VkVideoProfileInfoKHR* profile;
+        VkImageUsageFlags video_usage;
+    };
+    const std::vector<NamedProfile> named_profiles{
+        {"Decode H264 Baseline", GetDecodeH264BaselineProfile(), VK_IMAGE_USAGE_VIDEO_DECODE_DST_BIT_KHR},
+        {"Encode H264 Baseline", GetEncodeH264BaselineProfile(), VK_IMAGE_USAGE_VIDEO_ENCODE_SRC_BIT_KHR},
+        {"Encode H264 Main", GetEncodeH264MainProfile(), VK_IMAGE_USAGE_VIDEO_ENCODE_SRC_BIT_KHR},
+        {"Encode H265 Main", GetEncodeH265MainProfile(), VK_IMAGE_USAGE_VIDEO_ENCODE_SRC_BIT_KHR},
+    };
+
+    const auto query_image_format = [&](const VkVideoProfileListInfoKHR& profile_list, VkImageUsageFlags usage, bool use_khr) {
+        VkPhysicalDeviceImageFormatInfo2 fmt_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &profile_list};
+        fmt_info.format = VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
+        fmt_info.type = VK_IMAGE_TYPE_2D;
+        fmt_info.tiling = VK_IMAGE_TILING_LINEAR;
+        fmt_info.usage = usage;
+        fmt_info.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
+        VkImageFormatProperties2 fmt_props{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+        if (use_khr) {
+            return pfnGetPhysicalDeviceImageFormatProperties2KHR != nullptr
+                       ? pfnGetPhysicalDeviceImageFormatProperties2KHR(gpu, &fmt_info, &fmt_props)
+                       : VK_ERROR_FEATURE_NOT_PRESENT;
+        }
+        return vkGetPhysicalDeviceImageFormatProperties2(gpu, &fmt_info, &fmt_props);
+    };
+
+    const VkImageUsageFlags transcode_usage = VK_IMAGE_USAGE_VIDEO_DECODE_DST_BIT_KHR | VK_IMAGE_USAGE_VIDEO_ENCODE_SRC_BIT_KHR;
+
+    for (const auto& named_profile : named_profiles) {
+        VkVideoProfileListInfoKHR profile_list{VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR};
+        profile_list.profileCount = 1;
+        profile_list.pProfiles = named_profile.profile;
+
+        printf("DIAG: [%s] image format: transcode usage = %d, video usage = %d, video usage + STORAGE = %d, KHR transcode usage = %d\n",
+               named_profile.name, query_image_format(profile_list, transcode_usage, false),
+               query_image_format(profile_list, named_profile.video_usage, false),
+               query_image_format(profile_list, named_profile.video_usage | VK_IMAGE_USAGE_STORAGE_BIT, false),
+               query_image_format(profile_list, transcode_usage, true));
+
+        VkPhysicalDeviceVideoFormatInfoKHR video_fmt_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VIDEO_FORMAT_INFO_KHR, &profile_list};
+        video_fmt_info.imageUsage = named_profile.video_usage;
+        uint32_t count = 0;
+        const VkResult count_result = pfnGetPhysicalDeviceVideoFormatPropertiesKHR(gpu, &video_fmt_info, &count, nullptr);
+        std::vector<VkVideoFormatPropertiesKHR> formats(count, {VK_STRUCTURE_TYPE_VIDEO_FORMAT_PROPERTIES_KHR});
+        const VkResult props_result =
+            count > 0 ? pfnGetPhysicalDeviceVideoFormatPropertiesKHR(gpu, &video_fmt_info, &count, formats.data()) : VK_SUCCESS;
+        printf("DIAG: [%s] video formats: count result = %d, props result = %d, count = %u\n", named_profile.name, count_result,
+               props_result, count);
+        for (const auto& format : formats) {
+            printf("DIAG:     format = %d, tiling = %d, usage = 0x%x, create flags = 0x%x\n", format.format, format.imageTiling,
+                   format.imageUsageFlags, format.imageCreateFlags);
+        }
+    }
+
+    std::vector<VkVideoProfileInfoKHR> profiles{};
+    for (const auto& named_profile : named_profiles) {
+        profiles.push_back(*named_profile.profile);
+    }
+    VkVideoProfileListInfoKHR profile_list{VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR};
+    profile_list.profileCount = static_cast<uint32_t>(profiles.size());
+    profile_list.pProfiles = profiles.data();
+    printf("DIAG: [all 4] image format: transcode usage = %d, transcode usage + STORAGE = %d, KHR transcode usage = %d\n",
+           query_image_format(profile_list, transcode_usage, false),
+           query_image_format(profile_list, transcode_usage | VK_IMAGE_USAGE_STORAGE_BIT, false),
+           query_image_format(profile_list, transcode_usage, true));
+    fflush(stdout);
+}
