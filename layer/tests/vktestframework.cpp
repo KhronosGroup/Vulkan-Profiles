@@ -26,6 +26,12 @@
 #include <android/log.h>
 #endif
 
+// DIAGNOSTIC ONLY: ignore the leaks of the Vulkan driver when built with the address sanitizer. Not meant to be merged.
+#if defined(__SANITIZE_ADDRESS__)
+extern "C" __attribute__((visibility("default"), used)) const char *__asan_default_options() { return "detect_leaks=0"; }
+extern "C" __attribute__((visibility("default"), used)) const char *__ubsan_default_options() { return "print_stacktrace=1"; }
+#endif
+
 #if defined(PATH_MAX) && !defined(MAX_PATH)
 #define MAX_PATH PATH_MAX
 #endif

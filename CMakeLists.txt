@@ -39,6 +39,13 @@ set(CMAKE_CXX_VISIBILITY_PRESET "hidden")
 set(CMAKE_C_VISIBILITY_PRESET "hidden")
 set(CMAKE_VISIBILITY_INLINES_HIDDEN "YES")
 
+# DIAGNOSTIC ONLY: build with the address and undefined behavior sanitizers with GCC. Not meant to be merged.
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT ANDROID)
+    message(STATUS "DIAGNOSTIC: building with -fsanitize=address,undefined")
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
 add_subdirectory(scripts)
 set(PROFILES_SCRIPT ${PROJECT_SOURCE_DIR}/scripts/vkprofiles.py)
 
