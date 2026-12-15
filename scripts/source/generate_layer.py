@@ -3475,12 +3475,20 @@ VkResult GetPhysicalDeviceImageFormatProperties2Impl(
     PhysicalDeviceData *pdd = PhysicalDeviceData::Find(physicalDevice);
     ProfileLayerSettings* layer_settings = &JsonLoader::Find(pdd->instance())->layer_settings;
 
+    // DIAGNOSTIC ONLY: trace the video image format path
+    fprintf(stderr, "DIAG LAYER: GetPhysicalDeviceImageFormatProperties2Impl entered: physicalDevice = %p, pdd = %p, core = %d, simulate video formats = %d, video profile count in pdd = %zu\\n",
+            reinterpret_cast<void*>(physicalDevice), reinterpret_cast<void*>(pdd), core ? 1 : 0,
+            (layer_settings->simulate.capabilities & SIMULATE_VIDEO_FORMATS_BIT) ? 1 : 0, pdd->set_of_video_profiles_.size());
+    fflush(stderr);
+
     if (layer_settings->simulate.capabilities & SIMULATE_VIDEO_FORMATS_BIT) {
         // If video profile lists are provided, make sure to only report support for actually supported video formats
         auto p = reinterpret_cast<const VkBaseInStructure*>(pImageFormatInfo);
         while (p != nullptr && p->sType != VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR) {
             p = p->pNext;
         }
+        fprintf(stderr, "DIAG LAYER:     video profile list found = %d\\n", p != nullptr ? 1 : 0);
+        fflush(stderr);
         if (p != nullptr) {
             const auto video_profile_list = reinterpret_cast<const VkVideoProfileListInfoKHR*>(p);
             for (uint32_t i = 0; i < video_profile_list->profileCount; ++i) {
@@ -3489,11 +3497,15 @@ VkResult GetPhysicalDeviceImageFormatProperties2Impl(
                 // Construct and verify video profile info chain
                 in_video_profile.info = VideoProfileInfoChain(&video_profile_list->pProfiles[i]);
                 if (!in_video_profile.info.valid) {
+                    fprintf(stderr, "DIAG LAYER:     profile %u: invalid video profile info chain\\n", i);
+                    fflush(stderr);
                     return VK_ERROR_VIDEO_PROFILE_CODEC_NOT_SUPPORTED_KHR;
                 }
 
                 auto video_profile_data_it = pdd->set_of_video_profiles_.find(in_video_profile);
                 if (video_profile_data_it == pdd->set_of_video_profiles_.end()) {
+                    fprintf(stderr, "DIAG LAYER:     profile %u: not found in the set of video profiles\\n", i);
+                    fflush(stderr);
                     return VK_ERROR_VIDEO_PROFILE_CODEC_NOT_SUPPORTED_KHR;
                 }
 
@@ -3516,16 +3528,21 @@ VkResult GetPhysicalDeviceImageFormatProperties2Impl(
                     if (found_matching) break;
                 }
                 if (!found_matching) {
+                    fprintf(stderr, "DIAG LAYER:     profile %u: no matching video format\\n", i);
+                    fflush(stderr);
                     return VK_ERROR_VIDEO_PROFILE_FORMAT_NOT_SUPPORTED_KHR;
                 }
+                fprintf(stderr, "DIAG LAYER:     profile %u: found with a matching video format\\n", i);
+                fflush(stderr);
             }
         }
     }
 
-    if (core) {
-        return dt->GetPhysicalDeviceImageFormatProperties2(physicalDevice, pImageFormatInfo, pImageFormatProperties);
-    }
-    return dt->GetPhysicalDeviceImageFormatProperties2KHR(physicalDevice, pImageFormatInfo, pImageFormatProperties);
+    const VkResult diag_result = core ? dt->GetPhysicalDeviceImageFormatProperties2(physicalDevice, pImageFormatInfo, pImageFormatProperties)
+                                      : dt->GetPhysicalDeviceImageFormatProperties2KHR(physicalDevice, pImageFormatInfo, pImageFormatProperties);
+    fprintf(stderr, "DIAG LAYER:     forwarded down the chain, result = %d\\n", diag_result);
+    fflush(stderr);
+    return diag_result;
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL GetPhysicalDeviceImageFormatProperties2KHR(

@@ -1599,5 +1599,32 @@ TEST_F(TestsMechanismVideoProfiles, DiagnosticVideoImageFormatProperties) {
            query_image_format(profile_list, transcode_usage, false),
            query_image_format(profile_list, transcode_usage | VK_IMAGE_USAGE_STORAGE_BIT, false),
            query_image_format(profile_list, transcode_usage, true));
+
+    // Compare the exported loader trampoline with the entry point returned by vkGetInstanceProcAddr
+    const auto pfnGetPhysicalDeviceImageFormatProperties2 = reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties2>(
+        vkGetInstanceProcAddr(inst_builder.getInstance(profiles_test::MODE_PROFILE), "vkGetPhysicalDeviceImageFormatProperties2"));
+    printf("DIAG: exported vkGetPhysicalDeviceImageFormatProperties2 = %p, vkGetInstanceProcAddr = %p\n",
+           reinterpret_cast<void*>(&vkGetPhysicalDeviceImageFormatProperties2), reinterpret_cast<void*>(pfnGetPhysicalDeviceImageFormatProperties2));
+
+    VkPhysicalDeviceImageFormatInfo2 fmt_info{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2, &profile_list};
+    fmt_info.format = VK_FORMAT_G8_B8R8_2PLANE_420_UNORM;
+    fmt_info.type = VK_IMAGE_TYPE_2D;
+    fmt_info.tiling = VK_IMAGE_TILING_LINEAR;
+    fmt_info.usage = transcode_usage | VK_IMAGE_USAGE_STORAGE_BIT;
+    fmt_info.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
+    VkImageFormatProperties2 fmt_props{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
+
+    printf("DIAG: calling the exported vkGetPhysicalDeviceImageFormatProperties2 with STORAGE\n");
+    fflush(stdout);
+    const VkResult exported_result = vkGetPhysicalDeviceImageFormatProperties2(gpu, &fmt_info, &fmt_props);
+    printf("DIAG: exported result = %d\n", exported_result);
+    fflush(stdout);
+
+    printf("DIAG: calling the vkGetInstanceProcAddr vkGetPhysicalDeviceImageFormatProperties2 with STORAGE\n");
+    fflush(stdout);
+    const VkResult gipa_result = pfnGetPhysicalDeviceImageFormatProperties2 != nullptr
+                                     ? pfnGetPhysicalDeviceImageFormatProperties2(gpu, &fmt_info, &fmt_props)
+                                     : VK_ERROR_FEATURE_NOT_PRESENT;
+    printf("DIAG: vkGetInstanceProcAddr result = %d\n", gipa_result);
     fflush(stdout);
 }
