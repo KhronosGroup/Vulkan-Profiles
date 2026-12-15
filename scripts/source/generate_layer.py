@@ -3477,9 +3477,9 @@ VkResult GetPhysicalDeviceImageFormatProperties2Impl(
 
     if (layer_settings->simulate.capabilities & SIMULATE_VIDEO_FORMATS_BIT) {
         // If video profile lists are provided, make sure to only report support for actually supported video formats
-        auto p = reinterpret_cast<const VkBaseInStructure*>(pImageFormatInfo);
-        while (p != nullptr && p->sType != VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR) {
-            p = p->pNext;
+        const void *p = pImageFormatInfo;
+        while (p != nullptr && GetStructureType(p) != VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR) {
+            p = GetStructureNext(p);
         }
         if (p != nullptr) {
             const auto video_profile_list = reinterpret_cast<const VkVideoProfileListInfoKHR*>(p);
@@ -3584,9 +3584,9 @@ VKAPI_ATTR VkResult VKAPI_CALL GetPhysicalDeviceVideoFormatPropertiesKHR(VkPhysi
     ProfileLayerSettings* layer_settings = &JsonLoader::Find(pdd->instance())->layer_settings;
 
     if (layer_settings->simulate.capabilities & SIMULATE_VIDEO_FORMATS_BIT) {
-        auto p = reinterpret_cast<const VkBaseInStructure*>(pVideoFormatInfo);
-        while (p != nullptr && p->sType != VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR) {
-            p = p->pNext;
+        const void *p = pVideoFormatInfo;
+        while (p != nullptr && GetStructureType(p) != VK_STRUCTURE_TYPE_VIDEO_PROFILE_LIST_INFO_KHR) {
+            p = GetStructureNext(p);
         }
         if (p == nullptr) {
             return VK_ERROR_VIDEO_PROFILE_OPERATION_NOT_SUPPORTED_KHR;
@@ -4778,11 +4778,11 @@ class VulkanProfilesLayerGenerator():
         gen += '    }\n\n'
 
         gen += '    void InitFrom(const VkVideoProfileInfoKHR *info) {\n'
-        gen += '        auto p = reinterpret_cast<const VkBaseInStructure*>(info);\n'
+        gen += '        const void *p = info;\n'
         gen += '        valid = true;\n'
         gen += '        const void** ppnext = nullptr;\n'
         gen += '        while (p != nullptr) {\n'
-        gen += '            switch (p->sType) {\n'
+        gen += '            switch (GetStructureType(p)) {\n'
         for struct in structs:
             structVar = self.create_var_name(struct)
             indent = ' ' * 16
@@ -4798,7 +4798,7 @@ class VulkanProfilesLayerGenerator():
         gen += '                    valid = false;\n'
         gen += '                    return;\n'
         gen += '            }\n'
-        gen += '            p = p->pNext;\n'
+        gen += '            p = GetStructureNext(p);\n'
         gen += '        }\n'
         gen += '    }\n\n'
 
@@ -5014,11 +5014,11 @@ class VulkanProfilesLayerGenerator():
         gen += '    }\n\n'
 
         gen += '    void InitFrom(const VkVideoCapabilitiesKHR *caps) {\n'
-        gen += '        auto p = reinterpret_cast<const VkBaseInStructure*>(caps);\n'
+        gen += '        const void *p = caps;\n'
         gen += '        valid = true;\n'
         gen += '        void** ppnext = nullptr;\n'
         gen += '        while (p != nullptr) {\n'
-        gen += '            switch (p->sType) {\n'
+        gen += '            switch (GetStructureType(p)) {\n'
         for struct in structs:
             structVar = self.create_var_name(struct)
             indent = ' ' * 16
@@ -5034,7 +5034,7 @@ class VulkanProfilesLayerGenerator():
         gen += '                    valid = false;\n'
         gen += '                    return;\n'
         gen += '            }\n'
-        gen += '            p = p->pNext;\n'
+        gen += '            p = GetStructureNext(p);\n'
         gen += '        }\n'
         gen += '    }\n\n'
 
@@ -5069,10 +5069,10 @@ class VulkanProfilesLayerGenerator():
         gen += '    }\n\n'
 
         gen += '    void UpdateFrom(const VideoCapabilitiesChain &source) {\n'
-        gen += '        auto p = reinterpret_cast<const VkBaseInStructure*>(&source.video_capabilities_);\n'
+        gen += '        const void *p = &source.video_capabilities_;\n'
         gen += '        void* orig_pnext = nullptr;\n'
         gen += '        while (p != nullptr) {\n'
-        gen += '            switch (p->sType) {\n'
+        gen += '            switch (GetStructureType(p)) {\n'
         for struct in structs:
             structVar = self.create_var_name(struct)
             indent = ' ' * 16
@@ -5086,20 +5086,20 @@ class VulkanProfilesLayerGenerator():
         gen += '                default:\n'
         gen += '                    break;\n'
         gen += '            }\n'
-        gen += '            p = p->pNext;\n'
+        gen += '            p = GetStructureNext(p);\n'
         gen += '        }\n'
         gen += '    }\n\n'
 
         gen += '    void CopyTo(VkVideoCapabilitiesKHR *caps) const {\n'
-        gen += '        auto p = reinterpret_cast<const VkBaseInStructure*>(&video_capabilities_);\n'
+        gen += '        const void *p = &video_capabilities_;\n'
         gen += '        void* orig_pnext = nullptr;\n'
         gen += '        while (p != nullptr) {\n'
-        gen += '            auto dst = reinterpret_cast<VkBaseOutStructure*>(caps);\n'
-        gen += '            while (dst != nullptr && dst->sType != p->sType) {\n'
-        gen += '                dst = dst->pNext;\n'
+        gen += '            void *dst = caps;\n'
+        gen += '            while (dst != nullptr && GetStructureType(dst) != GetStructureType(p)) {\n'
+        gen += '                dst = const_cast<void *>(GetStructureNext(dst));\n'
         gen += '            }\n'
         gen += '            if (dst != nullptr) {\n'
-        gen += '                switch (p->sType) {\n'
+        gen += '                switch (GetStructureType(p)) {\n'
         for struct in structs:
             structVar = self.create_var_name(struct)
             indent = ' ' * 20
@@ -5116,7 +5116,7 @@ class VulkanProfilesLayerGenerator():
         gen += '                        break;\n'
         gen += '                }\n'
         gen += '            }\n'
-        gen += '            p = p->pNext;\n'
+        gen += '            p = GetStructureNext(p);\n'
         gen += '        }\n'
         gen += '    }\n'
 
@@ -5324,11 +5324,11 @@ class VulkanProfilesLayerGenerator():
         gen += '    }\n\n'
 
         gen += '    void InitFrom(const VkVideoFormatPropertiesKHR *props) {\n'
-        gen += '        auto p = reinterpret_cast<const VkBaseInStructure*>(props);\n'
+        gen += '        const void *p = props;\n'
         gen += '        valid = true;\n'
         gen += '        void** ppnext = nullptr;\n'
         gen += '        while (p != nullptr) {\n'
-        gen += '            switch (p->sType) {\n'
+        gen += '            switch (GetStructureType(p)) {\n'
         for struct in structs:
             structVar = self.create_var_name(struct)
             indent = ' ' * 16
@@ -5344,7 +5344,7 @@ class VulkanProfilesLayerGenerator():
         gen += '                    valid = false;\n'
         gen += '                    return;\n'
         gen += '            }\n'
-        gen += '            p = p->pNext;\n'
+        gen += '            p = GetStructureNext(p);\n'
         gen += '        }\n'
         gen += '    }\n\n'
 
@@ -5388,10 +5388,10 @@ class VulkanProfilesLayerGenerator():
         gen += '    }\n\n'
 
         gen += '    void UpdateFrom(const VideoFormatPropertiesChain &source) {\n'
-        gen += '        auto p = reinterpret_cast<const VkBaseInStructure*>(&source.video_format_properties_);\n'
+        gen += '        const void *p = &source.video_format_properties_;\n'
         gen += '        void* orig_pnext = nullptr;\n'
         gen += '        while (p != nullptr) {\n'
-        gen += '            switch (p->sType) {\n'
+        gen += '            switch (GetStructureType(p)) {\n'
         for struct in structs:
             structVar = self.create_var_name(struct)
             indent = ' ' * 16
@@ -5405,20 +5405,20 @@ class VulkanProfilesLayerGenerator():
         gen += '                default:\n'
         gen += '                    break;\n'
         gen += '            }\n'
-        gen += '            p = p->pNext;\n'
+        gen += '            p = GetStructureNext(p);\n'
         gen += '        }\n'
         gen += '    }\n\n'
 
         gen += '    void CopyTo(VkVideoFormatPropertiesKHR *props) const {\n'
-        gen += '        auto p = reinterpret_cast<const VkBaseInStructure*>(&video_format_properties_);\n'
+        gen += '        const void *p = &video_format_properties_;\n'
         gen += '        void* orig_pnext = nullptr;\n'
         gen += '        while (p != nullptr) {\n'
-        gen += '            auto dst = reinterpret_cast<VkBaseOutStructure*>(props);\n'
-        gen += '            while (dst != nullptr && dst->sType != p->sType) {\n'
-        gen += '                dst = dst->pNext;\n'
+        gen += '            void *dst = props;\n'
+        gen += '            while (dst != nullptr && GetStructureType(dst) != GetStructureType(p)) {\n'
+        gen += '                dst = const_cast<void *>(GetStructureNext(dst));\n'
         gen += '            }\n'
         gen += '            if (dst != nullptr) {\n'
-        gen += '                switch (p->sType) {\n'
+        gen += '                switch (GetStructureType(p)) {\n'
         for struct in structs:
             structVar = self.create_var_name(struct)
             indent = ' ' * 20
@@ -5435,7 +5435,7 @@ class VulkanProfilesLayerGenerator():
         gen += '                        break;\n'
         gen += '                }\n'
         gen += '            }\n'
-        gen += '            p = p->pNext;\n'
+        gen += '            p = GetStructureNext(p);\n'
         gen += '        }\n'
         gen += '    }\n\n'
 
@@ -5691,7 +5691,20 @@ class VulkanProfilesLayerGenerator():
         return gen
 
     def generate_video_profile_data(self):
-        gen = self.generate_video_profile_info()
+        # Read the sType and pNext of a structure in a pNext chain with memcpy: reading them through a VkBaseInStructure
+        # pointer violates the strict aliasing rules, and GCC optimized builds then may not see the values just written
+        # to the structure, for example when a chain object is copied right after it was constructed.
+        gen = '\nstatic VkStructureType GetStructureType(const void *structure) {\n'
+        gen += '    VkStructureType sType;\n'
+        gen += '    std::memcpy(&sType, static_cast<const char *>(structure) + offsetof(VkBaseInStructure, sType), sizeof(sType));\n'
+        gen += '    return sType;\n'
+        gen += '}\n\n'
+        gen += 'static const void *GetStructureNext(const void *structure) {\n'
+        gen += '    const void *pNext;\n'
+        gen += '    std::memcpy(&pNext, static_cast<const char *>(structure) + offsetof(VkBaseInStructure, pNext), sizeof(pNext));\n'
+        gen += '    return pNext;\n'
+        gen += '}\n'
+        gen += self.generate_video_profile_info()
         gen += self.generate_video_profile_caps()
         gen += self.generate_video_profile_format()
         gen += '\nstruct VideoProfileData {\n'
