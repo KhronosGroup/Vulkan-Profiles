@@ -222,13 +222,14 @@ set(JSON_API_VERSION ${VulkanHeaders_VERSION})
 
 configure_file("${INPUT_FILE}" "${INTERMEDIATE_FILE}" @ONLY)
 
-# Copy the configured manifest JSON to the build directory and validate it against layers_settings_schema.json
+# Validate the configured manifest JSON against layers_settings_schema.json and write it to the build directory,
+# with "schema_validated" set to true when the validation passed
+set(MANIFEST_VALIDATE_SCRIPT "${VULKAN_UTILITY_LIBRARIES_INSTALL_DIR}/${CMAKE_INSTALL_DATADIR}/vulkan/validate_json_schema.py")
+set(MANIFEST_SCHEMA "${VULKAN_UTILITY_LIBRARIES_INSTALL_DIR}/${CMAKE_INSTALL_DATADIR}/vulkan/layers_settings_schema.json")
 add_custom_command(TARGET ProfilesLayer POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different "${INTERMEDIATE_FILE}" "$<TARGET_FILE_DIR:ProfilesLayer>/${OUTPUT_FILE_FINAL_NAME}"
-    COMMAND ${Python3_EXECUTABLE} "${VULKAN_UTILITY_LIBRARIES_INSTALL_DIR}/${CMAKE_INSTALL_DATADIR}/vulkan/validate_json_schema.py"
-            "$<TARGET_FILE_DIR:ProfilesLayer>/${OUTPUT_FILE_FINAL_NAME}"
-            "${VULKAN_UTILITY_LIBRARIES_INSTALL_DIR}/${CMAKE_INSTALL_DATADIR}/vulkan/layers_settings_schema.json"
-            "${CMAKE_BINARY_DIR}"
+    COMMAND ${PYTHON_EXECUTABLE} "${MANIFEST_VALIDATE_SCRIPT}"
+            "${INTERMEDIATE_FILE}" "${MANIFEST_SCHEMA}" "${CMAKE_BINARY_DIR}"
+            --output "$<TARGET_FILE_DIR:ProfilesLayer>/${OUTPUT_FILE_FINAL_NAME}"
     COMMENT "Validating ${OUTPUT_FILE_FINAL_NAME} against layers_settings_schema.json"
     VERBATIM
 )
@@ -252,17 +253,27 @@ if (UNIX)
 
     configure_file("${INPUT_FILE}" "${UNIX_INTERMEDIATE_FILE}" @ONLY)
 
+    # Install a validated manifest, with "schema_validated" set to true when the validation passed
+    set(UNIX_VALIDATED_FILE "${CMAKE_CURRENT_BINARY_DIR}/json/validated/unix_install_profile.json")
+    add_custom_command(TARGET ProfilesLayer POST_BUILD
+        COMMAND ${PYTHON_EXECUTABLE} "${MANIFEST_VALIDATE_SCRIPT}"
+                "${UNIX_INTERMEDIATE_FILE}" "${MANIFEST_SCHEMA}" "${CMAKE_BINARY_DIR}"
+                --output "${UNIX_VALIDATED_FILE}"
+        COMMENT "Validating the installed ${OUTPUT_FILE_FINAL_NAME} against layers_settings_schema.json"
+        VERBATIM
+    )
+
     if (API_TYPE)
         set(EXPLICIT_LAYER_DEST_DIR "${CMAKE_INSTALL_DATAROOTDIR}/${API_TYPE}/explicit_layer.d")
     else()
         set(EXPLICIT_LAYER_DEST_DIR "${CMAKE_INSTALL_DATAROOTDIR}/vulkan/explicit_layer.d")
     endif()
 
-    install(FILES "${UNIX_INTERMEDIATE_FILE}" DESTINATION "${EXPLICIT_LAYER_DEST_DIR}" RENAME "${OUTPUT_FILE_FINAL_NAME}")
+    install(FILES "${UNIX_VALIDATED_FILE}" DESTINATION "${EXPLICIT_LAYER_DEST_DIR}" RENAME "${OUTPUT_FILE_FINAL_NAME}")
 endif()
 
 if (WIN32)
-    install(FILES "${INTERMEDIATE_FILE}" DESTINATION "${LAYER_INSTALL_DIR}" RENAME "${OUTPUT_FILE_FINAL_NAME}")
+    install(FILES "$<TARGET_FILE_DIR:ProfilesLayer>/${OUTPUT_FILE_FINAL_NAME}" DESTINATION "${LAYER_INSTALL_DIR}")
 endif()
 if (MSVC)
     install(FILES $<TARGET_PDB_FILE:ProfilesLayer> DESTINATION "${LAYER_INSTALL_DIR}")
